@@ -1,0 +1,68 @@
+# Traefik v3 Static Configuration for ShoalAI Production
+# This file is the static config referenced by docker-stack.yml.
+# Dynamic routing is handled via Docker Swarm labels on services.
+
+# API / Dashboard (disabled in production for security)
+api:
+  dashboard: false
+
+# Entry Points
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+          permanent: true
+
+  websecure:
+    address: ":443"
+    http:
+      tls:
+        certResolver: letsencrypt
+        domains:
+          - main: "shoalai.cloud"
+            sans:
+              - "*.shoalai.cloud"
+    transport:
+      respondingTimeouts:
+        readTimeout: "30s"
+        writeTimeout: "30s"
+        idleTimeout: "90s"
+
+# Certificate Resolvers
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      email: "admin@shoalai.cloud"
+      storage: "/letsencrypt/acme.json"
+      dnsChallenge:
+        provider: cloudflare
+        delayBeforeCheck: "10s"
+        resolvers:
+          - "1.1.1.1:53"
+          - "8.8.8.8:53"
+
+# Providers
+providers:
+  swarm:
+    endpoint: "unix:///var/run/docker.sock"
+    exposedByDefault: false
+    watch: true
+
+# Servers Transport (proxy timeouts)
+serversTransport:
+  forwardingTimeouts:
+    dialTimeout: "30s"
+    responseHeaderTimeout: "30s"
+    idleConnTimeout: "90s"
+
+# Logging
+log:
+  level: "INFO"
+
+accessLog:
+  filePath: "/var/log/traefik/access.log"
+  bufferingSize: 100

@@ -1,0 +1,30 @@
+# Dependencies
+node_modules
+backend/node_modules
+frontend/node_modules
+
+# Build output (use builder stage output instead)
+backend/dist
+frontend/dist
+
+# Frontend (not needed in backend Docker image)
+frontend
+
+# Test files
+backend/tests
+backend/coverage
+
+# Environment and config
+.env
+.env.local
+
+# Git
+.git
+.gitignore
+
+# Documentation
+*.md
+
+# IDE and tooling
+.kiro
+.vscode

@@ -1,0 +1,268 @@
+import { Router, Request, Response, NextFunction } from 'express';
+import { deployApp } from '../services/deploymentService';
+import { stopApp, restartApp, getStatus } from '../services/lifecycleService';
+import { uninstallApp } from '../services/uninstallService';
+import { getWorkspaceById } from '../services/workspaceService';
+import { ValidationError, NotFoundError } from '../utils/errors';
+import { getServiceLogs } from '../services/orchestratorService';
+import { query as dbQuery } from '../config/database';
+import { env } from '../config/env';
+import Docker from 'dockerode';
+
+const router = Router({ mergeParams: true });
+
+// Authentication is applied globally in app.ts before these routes are reached
+
+/**
+ * POST /api/workspaces/:wsId/apps
+ * Deploy an app from the catalog into a workspace.
+ * Requires authentication (userId from JWT middleware).
+ */
+router.post('/', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      throw new ValidationError('Authentication required');
+    }
+
+    const { wsId } = req.params;
+    if (!wsId) {
+      throw new ValidationError('Workspace ID is required', { field: 'wsId' });
+    }
+
+    // Verify workspace ownership
+    await getWorkspaceById(wsId, userId);
+
+    const { app_name } = req.body;
+    if (!app_name) {
+      throw new ValidationError('app_name is required', { field: 'app_name' });
+    }
+
+    const result = await deployApp(wsId, app_name);
+
+    res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * GET /api/workspaces/:wsId/apps
+ * List all app instances in a workspace.
+ */
+router.get('/', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      throw new ValidationError('Authentication required');
+    }
+
+    const { wsId } = req.params;
+    if (!wsId) {
+      throw new ValidationError('Workspace ID is required', { field: 'wsId' });
+    }
+
+    // Verify workspace ownership
+    await getWorkspaceById(wsId, userId);
+
+    const result = await dbQuery(
+      `SELECT id, workspace_id, app_name, status, subdomain_url, memory_limit_mb, deployed_at, updated_at
+       FROM app_instances WHERE workspace_id = $1 ORDER BY deployed_at DESC`,
+      [wsId]
+    );
+
+    res.status(200).json(result.rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * GET /api/workspaces/:wsId/apps/:appId
+ * Get the current status of an app instance.
+ * Queries the orchestrator for live state and memory usage.
+ */
+router.get('/:appId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      throw new ValidationError('Authentication required');
+    }
+
+    const { wsId, appId } = req.params;
+    if (!wsId) {
+      throw new ValidationError('Workspace ID is required', { field: 'wsId' });
+    }
+    if (!appId) {
+      throw new ValidationError('App ID is required', { field: 'appId' });
+    }
+
+    // Verify workspace ownership
+    await getWorkspaceById(wsId, userId);
+
+    const result = await getStatus(wsId, appId);
+
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/workspaces/:wsId/apps/:appId/stop
+ * Stop a running app instance.
+ * Scales the Docker Swarm service to 0 replicas.
+ */
+router.post('/:appId/stop', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      throw new ValidationError('Authentication required');
+    }
+
+    const { wsId, appId } = req.params;
+    if (!wsId) {
+      throw new ValidationError('Workspace ID is required', { field: 'wsId' });
+    }
+    if (!appId) {
+      throw new ValidationError('App ID is required', { field: 'appId' });
+    }
+
+    // Verify workspace ownership
+    await getWorkspaceById(wsId, userId);
+
+    const result = await stopApp(wsId, appId);
+
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/workspaces/:wsId/apps/:appId/restart
+ * Restart an app instance.
+ * If running: restarts the service. If stopped: scales to 1 replica.
+ */
+router.post('/:appId/restart', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      throw new ValidationError('Authentication required');
+    }
+
+    const { wsId, appId } = req.params;
+    if (!wsId) {
+      throw new ValidationError('Workspace ID is required', { field: 'wsId' });
+    }
+    if (!appId) {
+      throw new ValidationError('App ID is required', { field: 'appId' });
+    }
+
+    // Verify workspace ownership
+    await getWorkspaceById(wsId, userId);
+
+    const result = await restartApp(wsId, appId);
+
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * GET /api/workspaces/:wsId/apps/:appId/logs
+ * Fetch stdout/stderr logs for a deployed app instance.
+ * Truncated to most recent 200 lines or 50KB (whichever is smaller).
+ * Requires authentication and workspace ownership.
+ */
+router.get('/:appId/logs', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      throw new ValidationError('Authentication required');
+    }
+
+    const { wsId, appId } = req.params;
+    if (!wsId) {
+      throw new ValidationError('Workspace ID is required', { field: 'wsId' });
+    }
+    if (!appId) {
+      throw new ValidationError('App ID is required', { field: 'appId' });
+    }
+
+    // Verify workspace ownership (throws NotFoundError or ForbiddenError)
+    await getWorkspaceById(wsId, userId);
+
+    // Query app instance by id AND workspace_id to prevent cross-workspace data leakage
+    const result = await dbQuery(
+      'SELECT id, swarm_service_id, status FROM app_instances WHERE id = $1 AND workspace_id = $2',
+      [appId, wsId]
+    );
+
+    if (result.rows.length === 0) {
+      throw new NotFoundError('App instance not found');
+    }
+
+    const appInstance = result.rows[0];
+
+    if (!appInstance.swarm_service_id) {
+      throw new NotFoundError('App instance has no associated service');
+    }
+
+    // Fetch logs
+    let logs: { stdout: string; stderr: string };
+    if (env.NODE_ENV === 'development') {
+      // Dev mode: fetch logs from Docker container directly
+      const docker = new Docker({ socketPath: env.DOCKER_SOCKET_PATH });
+      const container = docker.getContainer(appInstance.swarm_service_id);
+      const logBuffer = await container.logs({ stdout: true, stderr: true, tail: 200, follow: false });
+      const logStr = logBuffer.toString('utf-8');
+      logs = { stdout: logStr, stderr: '' };
+    } else {
+      logs = await getServiceLogs(appInstance.swarm_service_id, 200, 50 * 1024);
+    }
+
+    res.json({
+      app_id: appInstance.id,
+      stdout: logs.stdout,
+      stderr: logs.stderr,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * DELETE /api/workspaces/:wsId/apps/:appId
+ * Uninstall an app instance from a workspace.
+ * Removes Docker service, drops tables, archives volume, releases memory,
+ * and deregisters the App_Connector.
+ */
+router.delete('/:appId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      throw new ValidationError('Authentication required');
+    }
+
+    const { wsId, appId } = req.params;
+    if (!wsId) {
+      throw new ValidationError('Workspace ID is required', { field: 'wsId' });
+    }
+    if (!appId) {
+      throw new ValidationError('App ID is required', { field: 'appId' });
+    }
+
+    // Verify workspace ownership
+    await getWorkspaceById(wsId, userId);
+
+    const result = await uninstallApp(wsId, appId);
+
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

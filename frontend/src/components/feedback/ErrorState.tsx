@@ -1,0 +1,38 @@
+import { Button } from "@/components/ui/Button";
+
+export interface ErrorStateProps {
+  message: string;
+  onRetry?: () => void;
+}
+
+export function ErrorState({ message, onRetry }: ErrorStateProps) {
+  return (
+    <div
+      className="flex flex-col items-center justify-center py-12 px-4 text-center"
+      role="alert"
+    >
+      <div className="h-12 w-12 rounded-full bg-status-error/10 flex items-center justify-center mb-4">
+        <svg
+          className="h-6 w-6 text-status-error"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={2}
+            d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z"
+          />
+        </svg>
+      </div>
+      <p className="text-sm text-content-secondary mb-4 max-w-md">{message}</p>
+      {onRetry && (
+        <Button variant="secondary" size="sm" onClick={onRetry}>
+          Retry
+        </Button>
+      )}
+    </div>
+  );
+}

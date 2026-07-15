@@ -1,0 +1,126 @@
+// --- Auth ---
+export interface AuthResponse {
+  token: string;
+  user: { id: string; email: string };
+}
+
+export interface ApiError {
+  error: {
+    code: string;
+    message: string;
+    details: Record<string, unknown>;
+  };
+}
+
+// --- Workspace ---
+export interface WorkspaceResponse {
+  id: string;
+  slug: string;
+  db_schema_name: string;
+  created_at: string;
+}
+
+// --- Catalog ---
+export interface CatalogEntry {
+  app_name: string;
+  description: string;
+  memory_mb: number;
+  docker_image: string;
+  image_tag: string;
+  logo_url?: string;
+}
+
+export interface CatalogResponse {
+  apps: CatalogEntry[];
+  available_memory_mb: number;
+}
+
+// --- App Instance ---
+export interface AppInstance {
+  id: string;
+  workspace_id: string;
+  app_name: string;
+  status: 'deploying' | 'running' | 'stopped' | 'error' | 'removal-pending';
+  subdomain_url: string;
+  memory_limit_mb: number;
+  deployed_at: string;
+  updated_at: string;
+}
+
+export interface DeployResponse {
+  id: string;
+  app_name: string;
+  status: string;
+  subdomain_url: string;
+  memory_limit_mb: number;
+}
+
+export interface AppStatusResponse {
+  id: string;
+  status: string;
+  memoryUsageMb: number;
+}
+
+export interface LogResponse {
+  app_id: string;
+  stdout: string;
+  stderr: string;
+}
+
+// --- Agent ---
+export interface AgentPromptRequest {
+  message: string;
+}
+
+export interface AgentResponse {
+  response: string;
+  sources: string[];
+  tokens_used: number;
+}
+
+// --- Health ---
+export interface HealthResponse {
+  status: string;
+  memory: {
+    infrastructure_reserved_mb: number;
+    total_allocated_to_apps_mb: number;
+    available_capacity_mb: number;
+    running_instances: number;
+  } | null;
+}
+
+// --- Chat (Frontend-only model) ---
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'agent';
+  content: string;
+  sources?: string[];
+  timestamp: number;
+  error?: boolean;
+}
+
+// --- Toast ---
+export interface Toast {
+  id: string;
+  type: 'success' | 'error' | 'info';
+  message: string;
+  createdAt: number;
+}
+
+// --- Admin ---
+export interface AdminUser {
+  id: string;
+  email: string;
+  registered_at: string;
+  workspace_slug: string | null;
+  is_disabled: boolean;
+}
+
+export interface AuditEvent {
+  id: string;
+  event_type: string;
+  user_email: string;
+  workspace_slug: string | null;
+  timestamp: string;
+  details: Record<string, unknown>;
+}

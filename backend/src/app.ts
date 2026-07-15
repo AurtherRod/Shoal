@@ -1,0 +1,78 @@
+import express from 'express';
+import cors from 'cors';
+import { requestLogger } from './middleware/requestLogger';
+import { authenticate } from './middleware/authenticate';
+import { errorHandler } from './middleware/errorHandler';
+import authRoutes from './routes/auth';
+import workspaceRoutes from './routes/workspaces';
+import catalogRoutes from './routes/catalog';
+import appsRoutes from './routes/apps';
+import agentRoutes from './routes/agent';
+import { getMemoryStatus } from './services/memoryService';
+
+const app = express();
+
+// --- Middleware order: CORS → Logger → JSON parser → Auth (selective) → Routes → Error handler ---
+
+// 1. CORS - allow all origins for MVP
+app.use(cors());
+
+// 2. Request logging (simple stdout JSON)
+app.use(requestLogger);
+
+// 3. JSON body parser
+app.use(express.json());
+
+// 4. Health check endpoint (no auth required - registered before global auth)
+app.get('/api/health', async (_req, res) => {
+  let memory: {
+    infrastructure_reserved_mb: number;
+    total_allocated_to_apps_mb: number;
+    available_capacity_mb: number;
+    running_instances: number;
+  } | null = null;
+
+  try {
+    const status = await getMemoryStatus();
+    memory = {
+      infrastructure_reserved_mb: status.infrastructureReservedMb,
+      total_allocated_to_apps_mb: status.totalAllocatedToAppsMb,
+      available_capacity_mb: status.availableBudgetMb,
+      running_instances: status.runningInstances,
+    };
+  } catch {
+    // If memory status is unavailable, health endpoint still returns ok
+    memory = null;
+  }
+
+  res.json({ status: 'ok', memory });
+});
+
+// 5. Auth routes (no auth required - registered before global auth)
+app.use('/api/auth', authRoutes);
+
+// 6. Global authentication middleware (applies to all subsequent routes)
+//    Routes registered above (health, auth) are not affected.
+app.use(authenticate);
+
+// 7. Protected routes (all require valid JWT)
+app.use('/api/workspaces', workspaceRoutes);
+app.use('/api/catalog', catalogRoutes);
+app.use('/api/workspaces/:wsId/apps', appsRoutes);
+app.use('/api/workspaces/:wsId/agent', agentRoutes);
+
+// 8. 404 handler for unmatched routes
+app.use((_req, res) => {
+  res.status(404).json({
+    error: {
+      code: 'NOT_FOUND',
+      message: 'The requested endpoint does not exist',
+      details: {},
+    },
+  });
+});
+
+// 9. Global error handler (must be registered last)
+app.use(errorHandler);
+
+export default app;
