@@ -19,6 +19,8 @@ export default function CatalogPage() {
   const [selectedApp, setSelectedApp] = useState<CatalogEntry | null>(null);
   const [expandedApp, setExpandedApp] = useState<string | null>(null);
   const [isDeploying, setIsDeploying] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeCategory, setActiveCategory] = useState<string>("all");
 
   const workspace = useWorkspaceStore((s) => s.workspace);
   const deployApp = useWorkspaceStore((s) => s.deployApp);
@@ -115,83 +117,126 @@ export default function CatalogPage() {
         </span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {catalog.map((app) => {
-          const insufficientMemory = app.memory_mb > availableMemoryMb;
-          const isExpanded = expandedApp === app.app_name;
-          return (
-            <Card
-              key={app.app_name}
-              className="flex flex-col !p-0 overflow-hidden"
+      {/* Search + Category filters */}
+      <div className="space-y-3">
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search apps..."
+          className="w-full max-w-sm px-4 py-2 rounded-lg bg-surface border border-border text-sm text-content-primary placeholder:text-content-muted focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent/40"
+        />
+        <div className="flex flex-wrap gap-2">
+          {[
+            "all",
+            "productivity",
+            "development",
+            "monitoring",
+            "automation",
+            "infrastructure",
+            "media",
+            "analytics",
+          ].map((cat) => (
+            <button
+              key={cat}
+              onClick={() => setActiveCategory(cat)}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${activeCategory === cat ? "bg-accent text-white" : "bg-bg-secondary text-content-secondary hover:text-content-primary"}`}
             >
-              {/* Header */}
-              <div className="p-5 flex-1">
-                <div className="flex items-start gap-3.5 mb-3">
-                  <div className="w-11 h-11 rounded-xl bg-bg-secondary flex items-center justify-center shrink-0 p-1.5">
-                    {app.logo_url ? (
-                      <img
-                        src={app.logo_url}
-                        alt=""
-                        className="w-full h-full object-contain"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src = "";
-                          (e.target as HTMLImageElement).style.display = "none";
-                        }}
-                      />
-                    ) : (
-                      <span className="text-lg font-bold text-accent">
-                        {app.app_name.charAt(0).toUpperCase()}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-sm font-semibold text-content-primary">
-                      {app.app_name}
-                    </h3>
-                    <p className="text-xs text-content-muted mt-0.5">
-                      {app.memory_mb} MB
-                    </p>
-                  </div>
-                </div>
-                <p className="text-sm text-content-secondary leading-relaxed">
-                  {app.description}
-                </p>
+              {cat.charAt(0).toUpperCase() + cat.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
 
-                {/* Expandable description */}
-                {app.long_description && (
-                  <>
-                    {isExpanded && (
-                      <p className="text-sm text-content-secondary leading-relaxed mt-2 pt-2 border-t border-border animate-fade-in">
-                        {app.long_description}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {catalog
+          .filter(
+            (app) =>
+              activeCategory === "all" || app.category === activeCategory,
+          )
+          .filter(
+            (app) =>
+              !searchQuery ||
+              app.app_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+              app.description.toLowerCase().includes(searchQuery.toLowerCase()),
+          )
+          .map((app) => {
+            const insufficientMemory = app.memory_mb > availableMemoryMb;
+            const isExpanded = expandedApp === app.app_name;
+            return (
+              <Card
+                key={app.app_name}
+                className="flex flex-col !p-0 overflow-hidden"
+              >
+                {/* Header */}
+                <div className="p-5 flex-1">
+                  <div className="flex items-start gap-3.5 mb-3">
+                    <div className="w-11 h-11 rounded-xl bg-bg-secondary flex items-center justify-center shrink-0 p-1.5">
+                      {app.logo_url ? (
+                        <img
+                          src={app.logo_url}
+                          alt=""
+                          className="w-full h-full object-contain"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).src = "";
+                            (e.target as HTMLImageElement).style.display =
+                              "none";
+                          }}
+                        />
+                      ) : (
+                        <span className="text-lg font-bold text-accent">
+                          {app.app_name.charAt(0).toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <h3 className="text-sm font-semibold text-content-primary">
+                        {app.app_name}
+                      </h3>
+                      <p className="text-xs text-content-muted mt-0.5">
+                        {app.memory_mb} MB
                       </p>
-                    )}
-                    <button
-                      onClick={() =>
-                        setExpandedApp(isExpanded ? null : app.app_name)
-                      }
-                      className="text-xs text-accent font-medium mt-2 hover:underline"
-                    >
-                      {isExpanded ? "Show less" : "More →"}
-                    </button>
-                  </>
-                )}
-              </div>
+                    </div>
+                  </div>
+                  <p className="text-sm text-content-secondary leading-relaxed">
+                    {app.description}
+                  </p>
 
-              {/* Footer */}
-              <div className="px-5 py-3 border-t border-border bg-bg-secondary/30">
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => setSelectedApp(app)}
-                  disabled={insufficientMemory || isDeploying}
-                  className="w-full"
-                >
-                  {insufficientMemory ? "Insufficient Memory" : "Deploy"}
-                </Button>
-              </div>
-            </Card>
-          );
-        })}
+                  {/* Expandable description */}
+                  {app.long_description && (
+                    <>
+                      {isExpanded && (
+                        <p className="text-sm text-content-secondary leading-relaxed mt-2 pt-2 border-t border-border animate-fade-in">
+                          {app.long_description}
+                        </p>
+                      )}
+                      <button
+                        onClick={() =>
+                          setExpandedApp(isExpanded ? null : app.app_name)
+                        }
+                        className="text-xs text-accent font-medium mt-2 hover:underline"
+                      >
+                        {isExpanded ? "Show less" : "More →"}
+                      </button>
+                    </>
+                  )}
+                </div>
+
+                {/* Footer */}
+                <div className="px-5 py-3 border-t border-border bg-bg-secondary/30">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setSelectedApp(app)}
+                    disabled={insufficientMemory || isDeploying}
+                    className="w-full"
+                  >
+                    {insufficientMemory ? "Insufficient Memory" : "Deploy"}
+                  </Button>
+                </div>
+              </Card>
+            );
+          })}
       </div>
 
       <DeployConfirmDialog

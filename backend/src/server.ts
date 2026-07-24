@@ -1,5 +1,6 @@
 import app from './app';
 import { startEventListener, stopEventListener } from './services/eventListener';
+import { startMetricsCollector, stopMetricsCollector } from './services/metricsCollector';
 
 const PORT = process.env.PORT || 3000;
 
@@ -9,14 +10,17 @@ const server = app.listen(PORT, () => {
   // Start Docker event listener for OOM kills (non-blocking)
   startEventListener().catch((err) => {
     console.error('Failed to start Docker event listener:', err.message || err);
-    // Non-fatal: the API continues to operate without the event listener
   });
+
+  // Start metrics collection
+  startMetricsCollector();
 });
 
 // Graceful shutdown
 process.on('SIGTERM', () => {
   console.log('SIGTERM received, shutting down gracefully...');
   stopEventListener();
+  stopMetricsCollector();
   server.close(() => {
     console.log('Server closed');
     process.exit(0);
@@ -26,6 +30,7 @@ process.on('SIGTERM', () => {
 process.on('SIGINT', () => {
   console.log('SIGINT received, shutting down gracefully...');
   stopEventListener();
+  stopMetricsCollector();
   server.close(() => {
     console.log('Server closed');
     process.exit(0);

@@ -77,6 +77,7 @@ interface LLMContext {
   appSchemas: ConnectorSchema[];
   appData: { appName: string; events: ConnectorEvent[] }[];
   unavailableApps: { appName: string; reason: string }[];
+  conversationHistory: { role: string; content: string }[];
   userMessage: string;
 }
 
@@ -163,6 +164,11 @@ export async function callLLM(context: LLMContext): Promise<{ response: string; 
     });
   }
 
+  // Add conversation history (last N turns for context)
+  for (const histMsg of context.conversationHistory) {
+    messages.push({ role: histMsg.role === 'agent' ? 'assistant' : histMsg.role, content: histMsg.content });
+  }
+
   messages.push({ role: 'user', content: context.userMessage });
 
   const response = await fetch(`${apiUrl}/chat/completions`, {
@@ -205,7 +211,8 @@ export async function callLLM(context: LLMContext): Promise<{ response: string; 
 export async function executePrompt(
   workspaceId: string,
   userId: string,
-  message: string
+  message: string,
+  conversationId?: string
 ): Promise<AgentResponse> {
   // Step 1: Check AI credit budget
   const budget = await checkBudget(workspaceId);
@@ -300,7 +307,24 @@ export async function executePrompt(
     }
   }
 
-  // Step 6: Build LLM context window
+  // Step 6: Fetch conversation history for context
+  let conversationHistory: { role: string; content: string }[] = [];
+  if (conversationId) {
+    try {
+      const historyResult = await query(
+        `SELECT role, content FROM conversation_messages
+         WHERE conversation_id = $1
+         ORDER BY created_at DESC LIMIT 10`,
+        [conversationId]
+      );
+      // Reverse to chronological order, exclude the very last user message (it's the current one)
+      conversationHistory = historyResult.rows.reverse();
+    } catch {
+      // Non-critical — continue without history
+    }
+  }
+
+  // Step 7: Build LLM context window
   const llmContext: LLMContext = {
     systemPrompt: SYSTEM_PROMPT,
     catalog,
@@ -308,6 +332,7 @@ export async function executePrompt(
     appSchemas,
     appData,
     unavailableApps,
+    conversationHistory,
     userMessage: message,
   };
 

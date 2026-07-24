@@ -243,6 +243,36 @@ router.get('/:appId/logs', async (req: Request, res: Response, next: NextFunctio
 });
 
 /**
+ * GET /api/workspaces/:wsId/apps/:appId/metrics
+ * Get usage metrics (CPU, memory, network) for an app over time.
+ * Query param: hours (default 24, max 168)
+ */
+router.get('/:appId/metrics', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.userId;
+    if (!userId) throw new ValidationError('Authentication required');
+
+    const { wsId, appId } = req.params;
+    if (!wsId || !appId) throw new ValidationError('Workspace and App ID required');
+
+    await getWorkspaceById(wsId, userId);
+
+    const hours = Math.min(parseInt(req.query.hours as string) || 24, 168);
+    const result = await dbQuery(
+      `SELECT cpu_percent, memory_usage_mb, memory_limit_mb, network_rx_bytes, network_tx_bytes, recorded_at
+       FROM app_metrics
+       WHERE app_instance_id = $1 AND recorded_at > NOW() - INTERVAL '1 hour' * $2
+       ORDER BY recorded_at ASC`,
+      [appId, hours]
+    );
+
+    res.json(result.rows);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * DELETE /api/workspaces/:wsId/apps/:appId
  * Uninstall an app instance from a workspace.
  * Removes Docker service, drops tables, archives volume, releases memory,

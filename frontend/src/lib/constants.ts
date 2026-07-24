@@ -28,6 +28,7 @@ export const API = {
   APP_STOP: (wsId: string, appId: string) => `/api/workspaces/${wsId}/apps/${appId}/stop`,
   APP_RESTART: (wsId: string, appId: string) => `/api/workspaces/${wsId}/apps/${appId}/restart`,
   APP_LOGS: (wsId: string, appId: string) => `/api/workspaces/${wsId}/apps/${appId}/logs`,
+  APP_METRICS: (wsId: string, appId: string) => `/api/workspaces/${wsId}/apps/${appId}/metrics`,
   AGENT_PROMPT: (wsId: string) => `/api/workspaces/${wsId}/agent/prompt`,
   CONVERSATIONS: (wsId: string) => `/api/workspaces/${wsId}/conversations`,
   CONVERSATION_MESSAGES: (wsId: string, convId: string) => `/api/workspaces/${wsId}/conversations/${convId}/messages`,

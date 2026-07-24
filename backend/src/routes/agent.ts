@@ -19,8 +19,8 @@ const router = Router({ mergeParams: true });
  * Send a prompt to the Shoal_Agent.
  * The agent fetches context from active App_Connectors and generates a response.
  *
- * Request body: { message: string }
- * Response: { response: string, sources: string[], tokens_used: number }
+ * Request body: { message: string, conversation_id?: string }
+ * Response: { response: string, sources: string[], tokens_used: number, actions?: [] }
  */
 router.post('/prompt', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -37,14 +37,14 @@ router.post('/prompt', async (req: Request, res: Response, next: NextFunction) =
     // Verify workspace ownership (tenant isolation)
     await getWorkspaceById(wsId, userId);
 
-    const { message } = req.body;
+    const { message, conversation_id } = req.body;
     if (!message || typeof message !== 'string' || message.trim().length === 0) {
       throw new ValidationError('message is required and must be a non-empty string', {
         field: 'message',
       });
     }
 
-    const result = await executePrompt(wsId, userId, message.trim());
+    const result = await executePrompt(wsId, userId, message.trim(), conversation_id);
 
     res.status(200).json(result);
   } catch (err) {

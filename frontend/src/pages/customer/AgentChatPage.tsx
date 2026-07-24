@@ -130,7 +130,7 @@ export default function AgentChatPage() {
           {
             method: "POST",
             headers,
-            body: JSON.stringify({ message }),
+            body: JSON.stringify({ message, conversation_id: convId }),
             signal: controller.signal,
           },
         );

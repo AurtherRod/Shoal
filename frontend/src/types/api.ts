@@ -29,6 +29,7 @@ export interface CatalogEntry {
   docker_image: string;
   image_tag: string;
   logo_url: string;
+  category: string;
 }
 
 export interface CatalogResponse {

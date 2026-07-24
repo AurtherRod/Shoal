@@ -1,12 +1,14 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { apiClient } from "@/lib/apiClient";
 import { CreateWorkspaceForm } from "@/components/workspace/CreateWorkspaceForm";
 import { Card } from "@/components/ui/Card";
+import { MiniChart } from "@/components/ui/MiniChart";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { LoadingState } from "@/components/feedback/LoadingState";
 import { ErrorState } from "@/components/feedback/ErrorState";
-import { ROUTES } from "@/lib/constants";
+import { ROUTES, API } from "@/lib/constants";
 import type { AppInstance } from "@/types/api";
 
 export default function DashboardPage() {
@@ -20,10 +22,43 @@ export default function DashboardPage() {
     fetchHealth,
   } = useWorkspaceStore();
 
+  // Metrics state — must be declared before any early returns
+  interface MetricPoint {
+    cpu_percent: number;
+    memory_usage_mb: number;
+    network_rx_bytes: number;
+    network_tx_bytes: number;
+    recorded_at: string;
+  }
+  const [metrics, setMetrics] = useState<Record<string, MetricPoint[]>>({});
+
   useEffect(() => {
     fetchWorkspace();
     fetchHealth();
   }, [fetchWorkspace, fetchHealth]);
+
+  // Fetch metrics for running apps
+  useEffect(() => {
+    if (!workspace || !apps.length) return;
+    const running = apps.filter((a) => a.status === "running");
+    if (running.length === 0) return;
+
+    const fetchMetrics = async () => {
+      const results: Record<string, MetricPoint[]> = {};
+      for (const app of running.slice(0, 4)) {
+        try {
+          const data = await apiClient.get<MetricPoint[]>(
+            `${API.APP_METRICS(workspace.id, app.id)}?hours=6`,
+          );
+          results[app.id] = data;
+        } catch {
+          /* skip */
+        }
+      }
+      setMetrics(results);
+    };
+    fetchMetrics();
+  }, [workspace?.id, apps]);
 
   if (isLoading && !workspace) return <LoadingState />;
   if (error && !workspace)
@@ -51,6 +86,7 @@ export default function DashboardPage() {
   const runningApps = apps.filter((a) => a.status === "running");
   const stoppedApps = apps.filter((a) => a.status === "stopped");
 
+  // Metrics for charts
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -149,6 +185,54 @@ export default function DashboardPage() {
           </div>
         </Card>
       </div>
+
+      {/* Metrics Charts */}
+      {runningApps.length > 0 && Object.keys(metrics).length > 0 && (
+        <Card>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-base font-semibold text-content-primary">
+              Live Metrics (Last 6h)
+            </h3>
+            <span className="text-xs text-content-muted">
+              Updates every 60s
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {runningApps.slice(0, 4).map((app) => {
+              const appMetrics = metrics[app.id];
+              if (!appMetrics || appMetrics.length < 2) return null;
+              const cpuData = appMetrics.map((m) => Number(m.cpu_percent));
+              const memData = appMetrics.map((m) => Number(m.memory_usage_mb));
+              const lastCpu = cpuData[cpuData.length - 1]?.toFixed(1) || "0";
+              const lastMem = memData[memData.length - 1]?.toFixed(0) || "0";
+              return (
+                <div
+                  key={app.id}
+                  className="space-y-3 p-3 rounded-lg bg-bg-secondary/50"
+                >
+                  <p className="text-sm font-medium text-content-primary">
+                    {app.app_name}
+                  </p>
+                  <MiniChart
+                    data={cpuData}
+                    label="CPU"
+                    currentValue={lastCpu}
+                    unit="%"
+                    color="rgb(var(--color-accent))"
+                  />
+                  <MiniChart
+                    data={memData}
+                    label="Memory"
+                    currentValue={lastMem}
+                    unit=" MB"
+                    color="rgb(var(--color-status-info))"
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
       {/* App List */}
       {apps.length > 0 && (
