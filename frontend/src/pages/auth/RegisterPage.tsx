@@ -88,11 +88,13 @@ export default function RegisterPage() {
     <div className="min-h-screen flex items-center justify-center bg-bg-primary px-4">
       <div className="w-full max-w-md">
         {/* Branding */}
-        <div className="text-center mb-8">
-          <h1 className="text-heading-1 font-bold bg-gradient-to-r from-violet-600 to-blue-500 dark:from-violet-400 dark:to-blue-400 bg-clip-text text-transparent">
-            ShoalAI
-          </h1>
-          <p className="text-content-secondary mt-2">Create your account</p>
+        <div className="text-center mb-8 flex flex-col items-center">
+          <img
+            src="/shoal-logo.png"
+            alt="Shoal"
+            className="h-12 object-contain mb-3"
+          />
+          <p className="text-content-secondary">Create your account</p>
         </div>
 
         <Card>
