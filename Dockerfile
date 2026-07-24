@@ -35,12 +35,9 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
-# Install production dependencies (bcrypt needs native compilation)
+# Install production dependencies
 COPY backend/package.json backend/package-lock.json ./
-RUN apk add --no-cache python3 make g++ && \
-    npm ci --omit=dev && \
-    npm cache clean --force && \
-    apk del python3 make g++
+RUN npm ci --omit=dev && npm cache clean --force
 
 # Copy compiled backend
 COPY --from=backend-builder /app/dist ./dist
