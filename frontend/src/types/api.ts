@@ -24,10 +24,11 @@ export interface WorkspaceResponse {
 export interface CatalogEntry {
   app_name: string;
   description: string;
+  long_description: string;
   memory_mb: number;
   docker_image: string;
   image_tag: string;
-  logo_url?: string;
+  logo_url: string;
 }
 
 export interface CatalogResponse {
@@ -72,10 +73,18 @@ export interface AgentPromptRequest {
   message: string;
 }
 
+export interface AgentAction {
+  type: 'deploy' | 'start' | 'visit' | 'navigate';
+  label: string;
+  app_name?: string;
+  url?: string;
+}
+
 export interface AgentResponse {
   response: string;
   sources: string[];
   tokens_used: number;
+  actions?: AgentAction[];
 }
 
 // --- Health ---
@@ -95,8 +104,27 @@ export interface ChatMessage {
   role: 'user' | 'agent';
   content: string;
   sources?: string[];
+  actions?: AgentAction[];
   timestamp: number;
   error?: boolean;
+}
+
+// --- Conversation (server-persisted) ---
+export interface Conversation {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConversationMessage {
+  id: string;
+  role: 'user' | 'agent';
+  content: string;
+  sources: string[];
+  actions: AgentAction[];
+  tokens_used: number;
+  created_at: string;
 }
 
 // --- Toast ---

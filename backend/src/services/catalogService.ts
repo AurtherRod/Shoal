@@ -4,7 +4,9 @@ import { CatalogUnavailableError } from '../utils/errors';
 export interface CatalogEntry {
   app_name: string;
   description: string;
+  long_description: string;
   memory_mb: number;
+  logo_url: string;
 }
 
 export interface CatalogResponse {
@@ -22,7 +24,7 @@ const TOTAL_APP_BUDGET_MB = 6144;
 export async function getCatalog(): Promise<CatalogResponse> {
   try {
     const [catalogResult, memoryResult] = await Promise.all([
-      query('SELECT app_name, description, memory_mb, logo_url FROM app_catalog ORDER BY app_name'),
+      query('SELECT app_name, description, long_description, memory_mb, logo_url FROM app_catalog ORDER BY app_name'),
       query(
         `SELECT COALESCE(SUM(memory_limit_mb), 0) AS used_memory_mb
          FROM app_instances
@@ -33,7 +35,9 @@ export async function getCatalog(): Promise<CatalogResponse> {
     const apps: CatalogEntry[] = catalogResult.rows.map((row) => ({
       app_name: row.app_name,
       description: row.description,
+      long_description: row.long_description || '',
       memory_mb: row.memory_mb,
+      logo_url: row.logo_url || '',
     }));
 
     const usedMemoryMb = parseInt(memoryResult.rows[0].used_memory_mb, 10);

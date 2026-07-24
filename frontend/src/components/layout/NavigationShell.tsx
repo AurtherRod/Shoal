@@ -23,8 +23,8 @@ export function NavigationShell() {
       <TopBar onMenuToggle={handleMenuToggle} />
 
       {/* Main content area */}
-      <main className="md:ml-64 pt-16 min-h-screen">
-        <div className="p-4 md:p-6 lg:p-8">
+      <main className="md:ml-64 pt-14 min-h-screen">
+        <div className="p-5 md:p-6 lg:p-8">
           <Outlet />
         </div>
       </main>

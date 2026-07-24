@@ -8,7 +8,7 @@ interface ThemeState {
 }
 
 export const useThemeStore = create<ThemeState>((set, get) => ({
-  mode: 'dark', // default
+  mode: 'light', // default — matches shoalai.cloud cream theme
   toggle: () => {
     const newMode = get().mode === 'dark' ? 'light' : 'dark';
     set({ mode: newMode });
@@ -17,7 +17,7 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   },
   initialize: () => {
     const stored = localStorage.getItem(CONFIG.THEME_STORAGE_KEY) as 'dark' | 'light' | null;
-    const mode = stored || 'dark';
+    const mode = stored || 'light';
     set({ mode });
     document.documentElement.classList.toggle('dark', mode === 'dark');
   },

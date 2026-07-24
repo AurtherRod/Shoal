@@ -8,6 +8,7 @@ import workspaceRoutes from './routes/workspaces';
 import catalogRoutes from './routes/catalog';
 import appsRoutes from './routes/apps';
 import agentRoutes from './routes/agent';
+import conversationRoutes from './routes/conversations';
 import { getMemoryStatus } from './services/memoryService';
 
 const app = express();
@@ -60,6 +61,7 @@ app.use('/api/workspaces', workspaceRoutes);
 app.use('/api/catalog', catalogRoutes);
 app.use('/api/workspaces/:wsId/apps', appsRoutes);
 app.use('/api/workspaces/:wsId/agent', agentRoutes);
+app.use('/api/workspaces/:wsId/conversations', conversationRoutes);
 
 // 8. 404 handler for unmatched routes
 app.use((_req, res) => {

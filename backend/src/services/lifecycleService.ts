@@ -93,8 +93,13 @@ export async function stopApp(workspaceId: string, instanceId: string): Promise<
       await scaleService(instance.swarm_service_id, 0);
     }
   } catch (error) {
-    if (error instanceof OrchestratorError) throw error;
-    throw new OrchestratorError(error instanceof Error ? error.message : 'Failed to stop app');
+    // If the container doesn't exist (already removed), just update DB status
+    if ((error as { statusCode?: number }).statusCode === 404) {
+      // Container is gone — mark as stopped in DB and return
+    } else {
+      if (error instanceof OrchestratorError) throw error;
+      throw new OrchestratorError(error instanceof Error ? error.message : 'Failed to stop app');
+    }
   }
 
   await query(`UPDATE app_instances SET status = 'stopped', updated_at = NOW() WHERE id = $1`, [instance.id]);
@@ -191,6 +196,16 @@ export async function getStatus(workspaceId: string, instanceId: string): Promis
       subdomain_url: instance.subdomain_url,
     };
   } catch (error) {
+    // Container/service not found — report as stopped
+    if ((error as { statusCode?: number }).statusCode === 404) {
+      return {
+        id: instance.id,
+        app_name: instance.app_name,
+        status: 'stopped',
+        memory_usage_mb: 0,
+        subdomain_url: instance.subdomain_url,
+      };
+    }
     if (error instanceof OrchestratorError) throw error;
     throw new OrchestratorError(error instanceof Error ? error.message : 'Failed to get app status');
   }

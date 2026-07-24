@@ -122,7 +122,10 @@ export async function uninstallApp(
         const docker = new Docker({ socketPath: process.env.DOCKER_SOCKET_PATH || '/var/run/docker.sock' });
         const container = docker.getContainer(swarm_service_id);
         try { await container.stop(); } catch { /* may already be stopped */ }
-        await container.remove();
+        try { await container.remove(); } catch (rmErr: unknown) {
+          // If container doesn't exist, that's fine — it's already gone
+          if ((rmErr as { statusCode?: number }).statusCode !== 404) throw rmErr;
+        }
       } else {
         await Promise.race([
           removeService(swarm_service_id),
@@ -133,12 +136,17 @@ export async function uninstallApp(
       }
     }
   } catch (error) {
-    await markRemovalPending(appInstanceId);
-    throw new AppError(
-      'ORCHESTRATOR_ERROR',
-      `Uninstallation failed at step 1 (service removal): ${(error as Error).message}`,
-      { step: 1, stepName: 'service_removal', appInstanceId }
-    );
+    // If the container/service simply doesn't exist (404), skip this step gracefully
+    if ((error as { statusCode?: number }).statusCode === 404) {
+      // Container already gone — proceed with cleanup
+    } else {
+      await markRemovalPending(appInstanceId);
+      throw new AppError(
+        'ORCHESTRATOR_ERROR',
+        `Uninstallation failed at step 1 (service removal): ${(error as Error).message}`,
+        { step: 1, stepName: 'service_removal', appInstanceId }
+      );
+    }
   }
 
   // Step 2: Subdomain route removal happens automatically when service labels are removed

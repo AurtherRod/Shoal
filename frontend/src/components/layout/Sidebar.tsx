@@ -202,10 +202,10 @@ function NavItemLink({ item }: { item: NavItem }) {
       to={item.path}
       end={item.path === ROUTES.ADMIN}
       className={({ isActive }) =>
-        `flex items-center gap-3 px-3 py-2.5 rounded-button text-body-sm transition-colors ${
+        `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
           isActive
             ? "bg-accent/10 text-accent font-medium"
-            : "text-content-secondary hover:text-content-primary hover:bg-surface-elevated"
+            : "text-content-secondary hover:text-content-primary hover:bg-bg-secondary"
         }`
       }
     >
@@ -247,11 +247,13 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           ${isOpen ? "translate-x-0" : "-translate-x-full"}
         `}
       >
-        {/* Logo / Brand */}
-        <div className="flex items-center h-16 px-5 border-b border-border">
-          <span className="text-heading-3 font-bold bg-gradient-to-r from-violet-500 to-blue-500 bg-clip-text text-transparent">
-            ShoalAI
-          </span>
+        {/* Logo */}
+        <div className="flex items-center justify-center h-14 border-b border-border">
+          <img
+            src="/shoal-logo.png"
+            alt="Shoal"
+            className="h-10 object-contain"
+          />
         </div>
 
         {/* Navigation Links */}
@@ -266,7 +268,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           {/* Admin section */}
           {isAdmin && (
             <div className="mt-6 pt-4 border-t border-border space-y-1">
-              <p className="px-3 mb-2 text-caption font-semibold text-content-muted uppercase tracking-wider">
+              <p className="px-3 mb-2 text-[11px] font-semibold text-content-muted uppercase tracking-wider">
                 Admin
               </p>
               {adminNavItems.map((item) => (
@@ -277,10 +279,10 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         </nav>
 
         {/* Logout button */}
-        <div className="px-3 py-4 border-t border-border">
+        <div className="px-3 py-3 border-t border-border">
           <button
             onClick={logout}
-            className="flex items-center gap-3 w-full px-3 py-2.5 rounded-button text-body-sm text-content-secondary hover:text-status-error hover:bg-status-error/10 transition-colors"
+            className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-content-secondary hover:text-status-error hover:bg-status-error/10 transition-colors"
           >
             <svg
               className="h-5 w-5"

@@ -214,11 +214,20 @@ router.get('/:appId/logs', async (req: Request, res: Response, next: NextFunctio
     let logs: { stdout: string; stderr: string };
     if (env.NODE_ENV === 'development') {
       // Dev mode: fetch logs from Docker container directly
-      const docker = new Docker({ socketPath: env.DOCKER_SOCKET_PATH });
-      const container = docker.getContainer(appInstance.swarm_service_id);
-      const logBuffer = await container.logs({ stdout: true, stderr: true, tail: 200, follow: false });
-      const logStr = logBuffer.toString('utf-8');
-      logs = { stdout: logStr, stderr: '' };
+      try {
+        const docker = new Docker({ socketPath: env.DOCKER_SOCKET_PATH });
+        const container = docker.getContainer(appInstance.swarm_service_id);
+        const logBuffer = await container.logs({ stdout: true, stderr: true, tail: 200, follow: false });
+        const logStr = logBuffer.toString('utf-8');
+        logs = { stdout: logStr, stderr: '' };
+      } catch (dockerErr: unknown) {
+        if ((dockerErr as { statusCode?: number }).statusCode === 404) {
+          // Container no longer exists
+          logs = { stdout: '', stderr: 'Container not found — it may have been removed.' };
+        } else {
+          throw dockerErr;
+        }
+      }
     } else {
       logs = await getServiceLogs(appInstance.swarm_service_id, 200, 50 * 1024);
     }

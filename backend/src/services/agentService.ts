@@ -54,6 +54,17 @@ export interface AgentResponse {
   response: string;
   sources: string[];
   tokens_used: number;
+  actions?: AgentAction[];
+}
+
+/**
+ * Suggested action the frontend can render as a button.
+ */
+export interface AgentAction {
+  type: 'deploy' | 'start' | 'visit' | 'navigate';
+  label: string;
+  app_name?: string;
+  url?: string;
 }
 
 /**
@@ -61,6 +72,8 @@ export interface AgentResponse {
  */
 interface LLMContext {
   systemPrompt: string;
+  catalog: { app_name: string; description: string }[];
+  deployedApps: { app_name: string; status: string; url: string | null }[];
   appSchemas: ConnectorSchema[];
   appData: { appName: string; events: ConnectorEvent[] }[];
   unavailableApps: { appName: string; reason: string }[];
@@ -70,7 +83,22 @@ interface LLMContext {
 /**
  * System prompt for the Shoal_Agent.
  */
-const SYSTEM_PROMPT = `You are Shoal_Agent, an AI assistant that helps users query and analyze data across their deployed business applications. You have access to data from the user's running apps via App_Connectors. Answer questions based on the available data. If an app is not running, inform the user that the app must be started to access its data.`;
+const SYSTEM_PROMPT = `You are Shoal_Agent, an AI assistant that helps users manage and get the most out of their self-hosted application platform.
+
+Your capabilities:
+1. **App Recommendations**: When users describe a need or task, suggest the best app(s) from the platform catalog that can help. Explain what the app does and how it solves their problem.
+2. **Cross-app Queries**: Query and analyze data across deployed and running apps via App_Connectors.
+3. **Guidance**: Help users understand how their deployed apps work together and suggest workflows.
+
+Rules:
+- When recommending apps, only suggest apps from the provided catalog. Never invent apps that don't exist.
+- If an app is NOT deployed yet, tell the user: "You can deploy it from the App Catalog in your dashboard."
+- If an app IS already deployed and running, tell the user they can access it at its subdomain URL (provided in the deployed apps list). Say something like: "It's already running — you can access it at <url>."
+- If an app IS deployed but stopped, tell the user: "It's deployed but currently stopped. You can start it from your Apps dashboard."
+- If a user's need matches multiple apps, list them with brief explanations of trade-offs.
+- Always be actionable — give the user a clear next step (deploy, start, or visit URL).
+- Be concise. Don't over-explain unless asked.
+- If no catalog app fits the user's need, say so honestly.`;
 
 /**
  * Calls the LLM provider with the assembled context.
@@ -103,9 +131,23 @@ export async function callLLM(context: LLMContext): Promise<{ response: string; 
     { role: 'system', content: context.systemPrompt },
     {
       role: 'system',
-      content: `Available app schemas:\n${JSON.stringify(context.appSchemas, null, 2)}`,
+      content: `App Catalog (available to deploy):\n${context.catalog.map((a) => `- ${a.app_name}: ${a.description}`).join('\n')}`,
     },
   ];
+
+  if (context.deployedApps.length > 0) {
+    messages.push({
+      role: 'system',
+      content: `User's deployed apps:\n${context.deployedApps.map((a) => `- ${a.app_name} (status: ${a.status}${a.url ? ', url: ' + a.url : ''})`).join('\n')}`,
+    });
+  }
+
+  if (context.appSchemas.length > 0) {
+    messages.push({
+      role: 'system',
+      content: `Connected app schemas:\n${JSON.stringify(context.appSchemas, null, 2)}`,
+    });
+  }
 
   if (context.appData.length > 0) {
     messages.push({
@@ -130,7 +172,7 @@ export async function callLLM(context: LLMContext): Promise<{ response: string; 
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: 'gpt-4o-mini',
+      model: 'openai/gpt-4o-mini',
       messages,
       max_tokens: 2000,
     }),
@@ -175,21 +217,29 @@ export async function executePrompt(
     });
   }
 
-  // Step 2: Fetch all active connectors for this workspace (tenant isolation)
+  // Step 2: Fetch app catalog for recommendations
+  const catalogResult = await query(
+    `SELECT app_name, description FROM app_catalog ORDER BY app_name`
+  );
+  const catalog = catalogResult.rows as { app_name: string; description: string }[];
+
+  // Step 3: Fetch all active connectors for this workspace (tenant isolation)
   const connectors = await getWorkspaceConnectors(workspaceId);
 
-  // Step 3: Get app instance statuses to determine which are running
+  // Step 4: Get app instance statuses to determine which are running
   const appInstances = await query(
-    `SELECT id, app_name, status FROM app_instances WHERE workspace_id = $1`,
+    `SELECT id, app_name, status, subdomain_url FROM app_instances WHERE workspace_id = $1`,
     [workspaceId]
   );
 
   const instanceStatusMap = new Map<string, string>();
+  const deployedApps: { app_name: string; status: string; url: string | null }[] = [];
   for (const instance of appInstances.rows) {
     instanceStatusMap.set(instance.id, instance.status);
+    deployedApps.push({ app_name: instance.app_name, status: instance.status, url: instance.subdomain_url });
   }
 
-  // Step 4: For each connector, fetch context or note unavailability
+  // Step 5: For each connector, fetch context or note unavailability
   const appContexts: AppContext[] = [];
   const appSchemas: ConnectorSchema[] = [];
   const appData: { appName: string; events: ConnectorEvent[] }[] = [];
@@ -250,29 +300,92 @@ export async function executePrompt(
     }
   }
 
-  // Step 5: Build LLM context window
+  // Step 6: Build LLM context window
   const llmContext: LLMContext = {
     systemPrompt: SYSTEM_PROMPT,
+    catalog,
+    deployedApps,
     appSchemas,
     appData,
     unavailableApps,
     userMessage: message,
   };
 
-  // Step 6: Call LLM provider
+  // Step 7: Call LLM provider
   const llmResult = await callLLM(llmContext);
 
-  // Step 7: Deduct credits
+  // Step 8: Deduct credits
   await deductCredits(workspaceId, llmResult.tokensUsed);
 
-  // Step 8: Log prompt/response for audit
+  // Step 9: Log prompt/response for audit
   await logAuditEntry(workspaceId, userId, message, llmResult.response, llmResult.tokensUsed);
+
+  // Step 10: Generate actionable suggestions based on mentioned apps
+  const actions = generateActions(llmResult.response, catalog, deployedApps);
 
   return {
     response: llmResult.response,
     sources,
     tokens_used: llmResult.tokensUsed,
+    actions,
   };
+}
+
+/**
+ * Generates actionable buttons based on app names mentioned in the LLM response.
+ * Matches app names from the catalog/deployed list against the response text.
+ */
+function generateActions(
+  response: string,
+  catalog: { app_name: string; description: string }[],
+  deployedApps: { app_name: string; status: string; url: string | null }[]
+): AgentAction[] {
+  const actions: AgentAction[] = [];
+  const responseLower = response.toLowerCase();
+  const deployedMap = new Map(deployedApps.map((a) => [a.app_name.toLowerCase(), a]));
+
+  for (const catalogApp of catalog) {
+    const appNameLower = catalogApp.app_name.toLowerCase();
+    if (!responseLower.includes(appNameLower)) continue;
+
+    const deployed = deployedMap.get(appNameLower);
+
+    if (!deployed) {
+      // App is in catalog but not deployed — suggest deploy
+      actions.push({
+        type: 'deploy',
+        label: `Deploy ${catalogApp.app_name}`,
+        app_name: catalogApp.app_name,
+      });
+    } else if (deployed.status === 'stopped') {
+      // App is deployed but stopped — suggest start
+      actions.push({
+        type: 'start',
+        label: `Start ${deployed.app_name}`,
+        app_name: deployed.app_name,
+      });
+    } else if (deployed.status === 'running' && deployed.url) {
+      // App is running — suggest visit
+      actions.push({
+        type: 'visit',
+        label: `Open ${deployed.app_name}`,
+        app_name: deployed.app_name,
+        url: deployed.url,
+      });
+    }
+  }
+
+  // If the response mentions the catalog and no specific actions were generated,
+  // suggest navigating to the catalog
+  if (actions.length === 0 && responseLower.includes('catalog')) {
+    actions.push({
+      type: 'navigate',
+      label: 'Go to App Catalog',
+      url: '/catalog',
+    });
+  }
+
+  return actions;
 }
 
 /**

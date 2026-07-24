@@ -29,6 +29,9 @@ export const API = {
   APP_RESTART: (wsId: string, appId: string) => `/api/workspaces/${wsId}/apps/${appId}/restart`,
   APP_LOGS: (wsId: string, appId: string) => `/api/workspaces/${wsId}/apps/${appId}/logs`,
   AGENT_PROMPT: (wsId: string) => `/api/workspaces/${wsId}/agent/prompt`,
+  CONVERSATIONS: (wsId: string) => `/api/workspaces/${wsId}/conversations`,
+  CONVERSATION_MESSAGES: (wsId: string, convId: string) => `/api/workspaces/${wsId}/conversations/${convId}/messages`,
+  CONVERSATION: (wsId: string, convId: string) => `/api/workspaces/${wsId}/conversations/${convId}`,
   HEALTH: '/api/health',
 } as const;
 
