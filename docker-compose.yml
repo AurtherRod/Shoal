@@ -1,27 +1,8 @@
-# Docker Compose for local development (monorepo)
+# Docker Compose for Shoal Platform
 # Usage: docker compose up -d
-# Note: Backend source is in backend/ directory; Dockerfile COPY paths reference backend/
+# Access: http://localhost:3000
 
 services:
-  traefik:
-    image: traefik:v3.1
-    command:
-      - "--api.insecure=true"
-      - "--providers.docker=true"
-      - "--providers.docker.exposedbydefault=false"
-      - "--entrypoints.web.address=:80"
-      - "--entrypoints.websecure.address=:443"
-      - "--log.level=DEBUG"
-    ports:
-      - "80:80"
-      - "443:443"
-      - "8080:8080" # Traefik dashboard
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    networks:
-      - shoal
-    restart: unless-stopped
-
   postgres:
     image: postgres:16-alpine
     environment:
@@ -41,31 +22,49 @@ services:
       retries: 5
     restart: unless-stopped
 
-  api:
+  app:
     build:
       context: .
       dockerfile: Dockerfile
     environment:
       DATABASE_URL: postgresql://shoal:password@postgres:5432/shoalai
-      JWT_SECRET: dev-jwt-secret-change-in-production
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
       PORT: "3000"
-      NODE_ENV: development
+      NODE_ENV: production
       DOCKER_SOCKET_PATH: /var/run/docker.sock
-      DOMAIN: localhost
-      ACME_EMAIL: admin@shoalai.cloud
+      DOMAIN: ${DOMAIN:-localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@shoalai.cloud}
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_API_URL: ${LLM_API_URL:-https://openrouter.ai/api/v1}
     ports:
       - "3000:3000"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - shoal_volumes:/var/lib/shoal/volumes
+      - shoal_backups:/var/lib/shoal/backups
     depends_on:
       postgres:
         condition: service_healthy
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.api.rule=Host(`api.localhost`)"
-      - "traefik.http.routers.api.entrypoints=web"
-      - "traefik.http.services.api.loadbalancer.server.port=3000"
+    networks:
+      - shoal
+    restart: unless-stopped
+
+  traefik:
+    image: traefik:v3.1
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--log.level=WARN"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     networks:
       - shoal
     restart: unless-stopped
@@ -73,6 +72,7 @@ services:
 volumes:
   postgres_data:
   shoal_volumes:
+  shoal_backups:
 
 networks:
   shoal:

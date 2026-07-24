@@ -7,24 +7,25 @@ frontend/node_modules
 backend/dist
 frontend/dist
 
-# Frontend (not needed in backend Docker image)
-frontend
-
 # Test files
 backend/tests
+frontend/tests
 backend/coverage
+frontend/coverage
 
 # Environment and config
 .env
 .env.local
+.env.*.local
 
 # Git
 .git
 .gitignore
 
-# Documentation
-*.md
-
 # IDE and tooling
 .kiro
 .vscode
+
+# Docs (not needed in image)
+docs/
+text.md

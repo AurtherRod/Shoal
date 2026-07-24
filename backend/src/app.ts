@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import path from 'path';
 import { requestLogger } from './middleware/requestLogger';
 import { authenticate } from './middleware/authenticate';
 import { errorHandler } from './middleware/errorHandler';
@@ -65,18 +66,30 @@ app.use('/api/workspaces/:wsId/agent', agentRoutes);
 app.use('/api/workspaces/:wsId/conversations', conversationRoutes);
 app.use('/api/admin', adminRoutes);
 
-// 8. 404 handler for unmatched routes
-app.use((_req, res) => {
-  res.status(404).json({
-    error: {
-      code: 'NOT_FOUND',
-      message: 'The requested endpoint does not exist',
-      details: {},
-    },
-  });
+// 8. Serve frontend static files in production
+const publicDir = path.join(__dirname, '..', 'public');
+app.use(express.static(publicDir));
+
+// 9. SPA fallback — serve index.html for non-API routes (client-side routing)
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api')) {
+    // API 404
+    res.status(404).json({
+      error: {
+        code: 'NOT_FOUND',
+        message: 'The requested endpoint does not exist',
+        details: {},
+      },
+    });
+  } else {
+    // SPA fallback
+    res.sendFile(path.join(publicDir, 'index.html'), (err) => {
+      if (err) next(err);
+    });
+  }
 });
 
-// 9. Global error handler (must be registered last)
+// 10. Global error handler (must be registered last)
 app.use(errorHandler);
 
 export default app;
