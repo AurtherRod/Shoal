@@ -1,0 +1,266 @@
+import { Router, Request, Response, NextFunction } from 'express';
+import { query } from '../config/database';
+import { ValidationError, ForbiddenError } from '../utils/errors';
+
+const router = Router();
+
+/**
+ * Admin middleware — only allow users with role='admin'
+ */
+function requireAdmin(req: Request, _res: Response, next: NextFunction) {
+  // userId is set by the authenticate middleware
+  // We need to check if user is admin
+  if (!(req as unknown as { userRole?: string }).userRole) {
+    // Fetch role from DB
+    query('SELECT role FROM users WHERE id = $1', [req.userId])
+      .then((result) => {
+        if (result.rows.length === 0 || result.rows[0].role !== 'admin') {
+          next(new ForbiddenError('Admin access required'));
+        } else {
+          (req as unknown as { userRole: string }).userRole = 'admin';
+          next();
+        }
+      })
+      .catch(next);
+  } else {
+    next();
+  }
+}
+
+router.use(requireAdmin);
+
+// ============ USERS ============
+
+/**
+ * GET /api/admin/users
+ * List all users with pagination and search
+ */
+router.get('/users', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
+    const offset = (page - 1) * limit;
+    const search = req.query.search as string;
+
+    let whereClause = '';
+    const params: unknown[] = [];
+
+    if (search && search.length >= 3) {
+      whereClause = 'WHERE u.email ILIKE $1';
+      params.push(`%${search}%`);
+    }
+
+    const countResult = await query(
+      `SELECT COUNT(*) as total FROM users u ${whereClause}`,
+      params
+    );
+    const total = parseInt(countResult.rows[0].total);
+
+    const usersResult = await query(
+      `SELECT u.id, u.email, u.created_at as registered_at, u.role,
+              w.slug as workspace_slug,
+              COALESCE(u.is_disabled, false) as is_disabled
+       FROM users u
+       LEFT JOIN workspaces w ON w.user_id = u.id
+       ${whereClause}
+       ORDER BY u.created_at DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]
+    );
+
+    res.json({
+      users: usersResult.rows,
+      total,
+      page,
+      limit,
+    });
+  } catch (err) { next(err); }
+});
+
+/**
+ * GET /api/admin/users/:userId/details
+ * Get detailed info about a user's workspace and apps
+ */
+router.get('/users/:userId/details', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { userId } = req.params;
+
+    const wsResult = await query(
+      `SELECT w.slug as workspace_slug FROM workspaces w WHERE w.user_id = $1`,
+      [userId]
+    );
+
+    const workspace_slug = wsResult.rows[0]?.workspace_slug || null;
+
+    let apps: { app_name: string; status: string; memory_limit_mb: number }[] = [];
+    let total_memory_mb = 0;
+
+    if (workspace_slug) {
+      const appsResult = await query(
+        `SELECT ai.app_name, ai.status, ai.memory_limit_mb
+         FROM app_instances ai
+         JOIN workspaces w ON w.id = ai.workspace_id
+         WHERE w.user_id = $1
+         ORDER BY ai.app_name`,
+        [userId]
+      );
+      apps = appsResult.rows;
+      total_memory_mb = apps.reduce((sum, a) => sum + (a.memory_limit_mb || 0), 0);
+    }
+
+    res.json({ workspace_slug, apps, total_memory_mb });
+  } catch (err) { next(err); }
+});
+
+/**
+ * POST /api/admin/users/:userId/disable
+ * Disable a user account
+ */
+router.post('/users/:userId/disable', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { userId } = req.params;
+    await query('UPDATE users SET is_disabled = true WHERE id = $1', [userId]);
+    res.json({ success: true });
+  } catch (err) { next(err); }
+});
+
+// ============ AUDIT ============
+
+/**
+ * GET /api/admin/audit
+ * List audit events with filtering and pagination
+ */
+router.get('/audit', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = Math.min(parseInt(req.query.limit as string) || 25, 100);
+    const offset = (page - 1) * limit;
+    const eventType = req.query.event_type as string;
+    const startDate = req.query.start_date as string;
+    const endDate = req.query.end_date as string;
+    const search = req.query.search as string;
+
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    let paramIdx = 1;
+
+    if (eventType) {
+      conditions.push(`a.event_type = $${paramIdx++}`);
+      params.push(eventType);
+    }
+    if (startDate) {
+      conditions.push(`a.created_at >= $${paramIdx++}`);
+      params.push(startDate);
+    }
+    if (endDate) {
+      conditions.push(`a.created_at <= $${paramIdx++}::date + INTERVAL '1 day'`);
+      params.push(endDate);
+    }
+    if (search) {
+      conditions.push(`(u.email ILIKE $${paramIdx} OR w.slug ILIKE $${paramIdx})`);
+      params.push(`%${search}%`);
+      paramIdx++;
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    // Check if audit_events table exists, otherwise use agent_audit_log
+    let events;
+    let total;
+
+    try {
+      const countResult = await query(
+        `SELECT COUNT(*) as total
+         FROM agent_audit_log a
+         JOIN users u ON u.id = a.user_id
+         LEFT JOIN workspaces w ON w.id = a.workspace_id
+         ${whereClause}`,
+        params
+      );
+      total = parseInt(countResult.rows[0].total);
+
+      const eventsResult = await query(
+        `SELECT a.id, 'agent_prompt' as event_type, u.email as user_email,
+                w.slug as workspace_slug, a.created_at as timestamp,
+                json_build_object('prompt', LEFT(a.prompt, 100), 'tokens', a.tokens_used) as details
+         FROM agent_audit_log a
+         JOIN users u ON u.id = a.user_id
+         LEFT JOIN workspaces w ON w.id = a.workspace_id
+         ${whereClause}
+         ORDER BY a.created_at DESC
+         LIMIT $${paramIdx} OFFSET $${paramIdx + 1}`,
+        [...params, limit, offset]
+      );
+      events = eventsResult.rows;
+    } catch {
+      total = 0;
+      events = [];
+    }
+
+    res.json({ events, total, page, limit });
+  } catch (err) { next(err); }
+});
+
+// ============ WORKSPACES / RESOURCES ============
+
+/**
+ * GET /api/admin/workspaces
+ * List all workspaces with resource usage
+ */
+router.get('/workspaces', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = Math.min(parseInt(req.query.limit as string) || 20, 100);
+    const offset = (page - 1) * limit;
+
+    const countResult = await query('SELECT COUNT(*) as total FROM workspaces');
+    const total = parseInt(countResult.rows[0].total);
+
+    const wsResult = await query(
+      `SELECT w.slug as workspace_slug, u.email as owner_email,
+              COUNT(ai.id) as app_count,
+              COALESCE(SUM(ai.memory_limit_mb), 0) as total_memory_mb,
+              CASE WHEN COUNT(ai.id) FILTER (WHERE ai.status = 'running') > 0 THEN 'active'
+                   WHEN COUNT(ai.id) > 0 THEN 'inactive'
+                   ELSE 'inactive' END as status
+       FROM workspaces w
+       JOIN users u ON u.id = w.user_id
+       LEFT JOIN app_instances ai ON ai.workspace_id = w.id
+       GROUP BY w.slug, u.email, w.created_at
+       ORDER BY w.created_at DESC
+       LIMIT $1 OFFSET $2`,
+      [limit, offset]
+    );
+
+    // Get apps per workspace for expanded view
+    const workspaces = await Promise.all(
+      wsResult.rows.map(async (ws) => {
+        const appsResult = await query(
+          `SELECT ai.app_name, ai.memory_limit_mb as memory_mb, ai.status,
+                  CASE WHEN ai.status = 'running' AND ai.deployed_at IS NOT NULL
+                       THEN EXTRACT(EPOCH FROM (NOW() - ai.deployed_at)) / 3600
+                       ELSE 0 END as uptime_hours
+           FROM app_instances ai
+           JOIN workspaces w ON w.id = ai.workspace_id
+           WHERE w.slug = $1`,
+          [ws.workspace_slug]
+        );
+        return {
+          ...ws,
+          app_count: parseInt(ws.app_count),
+          total_memory_mb: parseInt(ws.total_memory_mb),
+          apps: appsResult.rows.map((a) => ({
+            app_name: a.app_name,
+            memory_mb: a.memory_mb,
+            status: a.status,
+            uptime: a.uptime_hours > 0 ? `${Math.round(a.uptime_hours)}h` : '—',
+          })),
+        };
+      })
+    );
+
+    res.json({ workspaces, total, page, limit });
+  } catch (err) { next(err); }
+});
+
+export default router;

@@ -9,6 +9,7 @@ import catalogRoutes from './routes/catalog';
 import appsRoutes from './routes/apps';
 import agentRoutes from './routes/agent';
 import conversationRoutes from './routes/conversations';
+import adminRoutes from './routes/admin';
 import { getMemoryStatus } from './services/memoryService';
 
 const app = express();
@@ -62,6 +63,7 @@ app.use('/api/catalog', catalogRoutes);
 app.use('/api/workspaces/:wsId/apps', appsRoutes);
 app.use('/api/workspaces/:wsId/agent', agentRoutes);
 app.use('/api/workspaces/:wsId/conversations', conversationRoutes);
+app.use('/api/admin', adminRoutes);
 
 // 8. 404 handler for unmatched routes
 app.use((_req, res) => {
