@@ -124,6 +124,34 @@ router.post('/users/:userId/disable', async (req: Request, res: Response, next: 
   } catch (err) { next(err); }
 });
 
+/**
+ * POST /api/admin/users/:userId/enable
+ * Re-enable a disabled user account
+ */
+router.post('/users/:userId/enable', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { userId } = req.params;
+    await query('UPDATE users SET is_disabled = false WHERE id = $1', [userId]);
+    res.json({ success: true });
+  } catch (err) { next(err); }
+});
+
+/**
+ * DELETE /api/admin/users/:userId
+ * Permanently delete a user and their workspace/data
+ */
+router.delete('/users/:userId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { userId } = req.params;
+    // Cascade delete handles workspaces, app_instances, etc.
+    const result = await query('DELETE FROM users WHERE id = $1 RETURNING id', [userId]);
+    if (result.rows.length === 0) {
+      return next(new (await import('../utils/errors')).NotFoundError('User not found'));
+    }
+    res.json({ success: true });
+  } catch (err) { next(err); }
+});
+
 // ============ AUDIT ============
 
 /**

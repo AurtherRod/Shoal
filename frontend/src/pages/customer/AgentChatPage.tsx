@@ -657,6 +657,7 @@ function ActionButton({ action }: { action: AgentAction }) {
   const token = useAuthStore((s) => s.token);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
+  const [doneUrl, setDoneUrl] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [deployStep, setDeployStep] = useState("");
@@ -684,11 +685,15 @@ function ActionButton({ action }: { action: AgentAction }) {
           throw new Error("conflict");
         }
         if (!r.ok) throw new Error();
+        const deployData = await r.json().catch(() => null);
         setDeployStep("Configuring network...");
         await new Promise((r) => setTimeout(r, 600));
         setDeployStep("Starting service...");
         await new Promise((r) => setTimeout(r, 500));
         setDeployStep("Ready!");
+        if (deployData?.subdomain_url) {
+          setDoneUrl(deployData.subdomain_url);
+        }
       } else if (action.type === "start") {
         setDeployStep("Starting...");
         const r = await fetch(`${baseUrl}${API.APPS(workspace.id)}`, {
@@ -788,28 +793,53 @@ function ActionButton({ action }: { action: AgentAction }) {
 
   if (done)
     return (
-      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-status-success/10 text-status-success">
-        <svg
-          className="w-3.5 h-3.5"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M5 13l4 4L19 7"
-          />
-        </svg>
-        {action.type === "deploy"
-          ? "Deployed ✓"
-          : action.type === "uninstall"
-            ? "Removed ✓"
-            : action.type === "stop"
-              ? "Stopped ✓"
-              : "Started ✓"}
-      </span>
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-status-success/10 text-status-success">
+          <svg
+            className="w-3.5 h-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M5 13l4 4L19 7"
+            />
+          </svg>
+          {action.type === "deploy"
+            ? "Deployed ✓"
+            : action.type === "uninstall"
+              ? "Removed ✓"
+              : action.type === "stop"
+                ? "Stopped ✓"
+                : "Started ✓"}
+        </span>
+        {doneUrl && (
+          <a
+            href={doneUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-accent/10 text-accent hover:bg-accent/20 transition-colors"
+          >
+            <svg
+              className="w-3.5 h-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
+              />
+            </svg>
+            Open App
+          </a>
+        )}
+      </div>
     );
 
   if (error)

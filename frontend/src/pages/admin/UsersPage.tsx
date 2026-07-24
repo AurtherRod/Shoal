@@ -113,6 +113,35 @@ export default function UsersPage() {
     setDisableTarget(user);
   };
 
+  const handleEnableClick = async (e: React.MouseEvent, user: AdminUser) => {
+    e.stopPropagation();
+    try {
+      await apiClient.post(`/api/admin/users/${user.id}/enable`);
+      setUsers((prev) =>
+        prev.map((u) => (u.id === user.id ? { ...u, is_disabled: false } : u)),
+      );
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDeleteClick = async (e: React.MouseEvent, user: AdminUser) => {
+    e.stopPropagation();
+    if (
+      !window.confirm(
+        `Permanently delete "${user.email}" and all their data? This cannot be undone.`,
+      )
+    )
+      return;
+    try {
+      await apiClient.delete(`/api/admin/users/${user.id}`);
+      setUsers((prev) => prev.filter((u) => u.id !== user.id));
+      setTotal((t) => t - 1);
+    } catch {
+      // ignore
+    }
+  };
+
   const handleDisableConfirm = async () => {
     if (!disableTarget) return;
 
@@ -226,6 +255,8 @@ export default function UsersPage() {
                     }
                     onRowClick={handleRowClick}
                     onDisableClick={handleDisableClick}
+                    onEnableClick={handleEnableClick}
+                    onDeleteClick={handleDeleteClick}
                     formatDate={formatDate}
                   />
                 ))}
@@ -295,6 +326,8 @@ interface UserRowProps {
   detailsLoading: boolean;
   onRowClick: (user: AdminUser) => void;
   onDisableClick: (e: React.MouseEvent, user: AdminUser) => void;
+  onEnableClick: (e: React.MouseEvent, user: AdminUser) => void;
+  onDeleteClick: (e: React.MouseEvent, user: AdminUser) => void;
   formatDate: (dateStr: string) => string;
 }
 
@@ -305,6 +338,8 @@ function UserRow({
   detailsLoading,
   onRowClick,
   onDisableClick,
+  onEnableClick,
+  onDeleteClick,
   formatDate,
 }: UserRowProps) {
   return (
@@ -348,16 +383,35 @@ function UserRow({
           )}
         </td>
         <td className="px-6 py-4 text-right">
-          {!user.is_disabled && (
+          <div className="flex items-center justify-end gap-2">
+            {user.is_disabled ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={(e) => onEnableClick(e, user)}
+                aria-label={`Enable user ${user.email}`}
+              >
+                Enable
+              </Button>
+            ) : (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={(e) => onDisableClick(e, user)}
+                aria-label={`Disable user ${user.email}`}
+              >
+                Disable
+              </Button>
+            )}
             <Button
               variant="danger"
               size="sm"
-              onClick={(e) => onDisableClick(e, user)}
-              aria-label={`Disable user ${user.email}`}
+              onClick={(e) => onDeleteClick(e, user)}
+              aria-label={`Delete user ${user.email}`}
             >
-              Disable
+              Delete
             </Button>
-          )}
+          </div>
         </td>
       </tr>
 
