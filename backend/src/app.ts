@@ -54,21 +54,21 @@ app.get('/api/health', async (_req, res) => {
 // 5. Auth routes (no auth required - registered before global auth)
 app.use('/api/auth', authRoutes);
 
-// 6. Global authentication middleware (applies to all subsequent routes)
-//    Routes registered above (health, auth) are not affected.
-app.use(authenticate);
+// 6. Serve frontend static files (no auth required)
+const publicDir = path.join(__dirname, '..', 'public');
+app.use(express.static(publicDir));
 
-// 7. Protected routes (all require valid JWT)
+// 7. Global authentication middleware (applies to all subsequent API routes)
+//    Routes registered above (health, auth, static) are not affected.
+app.use('/api', authenticate);
+
+// 8. Protected API routes (all require valid JWT)
 app.use('/api/workspaces', workspaceRoutes);
 app.use('/api/catalog', catalogRoutes);
 app.use('/api/workspaces/:wsId/apps', appsRoutes);
 app.use('/api/workspaces/:wsId/agent', agentRoutes);
 app.use('/api/workspaces/:wsId/conversations', conversationRoutes);
 app.use('/api/admin', adminRoutes);
-
-// 8. Serve frontend static files in production
-const publicDir = path.join(__dirname, '..', 'public');
-app.use(express.static(publicDir));
 
 // 9. SPA fallback — serve index.html for non-API routes (client-side routing)
 app.use((req, res, next) => {
