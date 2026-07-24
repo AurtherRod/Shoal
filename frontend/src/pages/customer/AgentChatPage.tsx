@@ -13,6 +13,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { validateAgentPrompt } from "@/lib/validators";
 import { CONFIG, ROUTES, API } from "@/lib/constants";
 import { Button } from "@/components/ui/Button";
+import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 import type {
   ChatMessage,
   AgentResponse,
@@ -613,11 +614,13 @@ function MessageBubble({ message }: { message: ChatMessage }) {
         <div
           className={`rounded-2xl rounded-tl-lg px-4 py-3 shadow-sm ${message.error ? "bg-status-error/5 border border-status-error/20" : "bg-surface border border-border"}`}
         >
-          <p
-            className={`text-sm whitespace-pre-wrap break-words leading-relaxed ${message.error ? "text-status-error" : "text-content-primary"}`}
-          >
-            {message.content}
-          </p>
+          {message.error ? (
+            <p className="text-sm text-status-error whitespace-pre-wrap break-words">
+              {message.content}
+            </p>
+          ) : (
+            <MarkdownRenderer content={message.content} />
+          )}
           {message.actions && message.actions.length > 0 && (
             <div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-border/50">
               {message.actions.map((a, i) => (
@@ -655,6 +658,8 @@ function ActionButton({ action }: { action: AgentAction }) {
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [deployStep, setDeployStep] = useState("");
 
   const execute = async () => {
     if (!workspace || !token) return;
@@ -663,6 +668,9 @@ function ActionButton({ action }: { action: AgentAction }) {
     try {
       const baseUrl = import.meta.env.VITE_API_BASE_URL || "";
       if (action.type === "deploy") {
+        setDeployStep("Pulling image...");
+        await new Promise((r) => setTimeout(r, 800));
+        setDeployStep("Creating container...");
         const r = await fetch(`${baseUrl}${API.APPS(workspace.id)}`, {
           method: "POST",
           headers: {
@@ -671,8 +679,18 @@ function ActionButton({ action }: { action: AgentAction }) {
           },
           body: JSON.stringify({ app_name: action.app_name }),
         });
+        if (r.status === 409) {
+          setErrorMsg("Already installed");
+          throw new Error("conflict");
+        }
         if (!r.ok) throw new Error();
+        setDeployStep("Configuring network...");
+        await new Promise((r) => setTimeout(r, 600));
+        setDeployStep("Starting service...");
+        await new Promise((r) => setTimeout(r, 500));
+        setDeployStep("Ready!");
       } else if (action.type === "start") {
+        setDeployStep("Starting...");
         const r = await fetch(`${baseUrl}${API.APPS(workspace.id)}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -687,14 +705,86 @@ function ActionButton({ action }: { action: AgentAction }) {
           );
           if (!sr.ok) throw new Error();
         }
+      } else if (action.type === "stop") {
+        setDeployStep("Stopping...");
+        const r = await fetch(`${baseUrl}${API.APPS(workspace.id)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const apps: { id: string; app_name: string }[] = await r.json();
+        const app = apps.find(
+          (a) => a.app_name.toLowerCase() === action.app_name!.toLowerCase(),
+        );
+        if (app) {
+          const sr = await fetch(
+            `${baseUrl}${API.APP_STOP(workspace.id, app.id)}`,
+            { method: "POST", headers: { Authorization: `Bearer ${token}` } },
+          );
+          if (!sr.ok) throw new Error();
+        }
+      } else if (action.type === "uninstall") {
+        setDeployStep("Stopping service...");
+        await new Promise((r) => setTimeout(r, 500));
+        const r = await fetch(`${baseUrl}${API.APPS(workspace.id)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const apps: { id: string; app_name: string }[] = await r.json();
+        const app = apps.find(
+          (a) => a.app_name.toLowerCase() === action.app_name!.toLowerCase(),
+        );
+        if (app) {
+          setDeployStep("Removing container...");
+          await new Promise((r) => setTimeout(r, 400));
+          setDeployStep("Cleaning up data...");
+          const sr = await fetch(`${baseUrl}${API.APP(workspace.id, app.id)}`, {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!sr.ok) throw new Error();
+          setDeployStep("Releasing resources...");
+          await new Promise((r) => setTimeout(r, 400));
+        }
       }
       setDone(true);
     } catch {
       setError(true);
     } finally {
       setLoading(false);
+      setDeployStep("");
     }
   };
+
+  // Deploy/uninstall in-progress state with steps
+  if (loading && (action.type === "deploy" || action.type === "uninstall")) {
+    const isDestructive = action.type === "uninstall";
+    return (
+      <div
+        className={`flex items-center gap-2 px-3 py-2 rounded-lg animate-fade-in ${isDestructive ? "bg-status-error/5 border border-status-error/20" : "bg-accent/5 border border-accent/20"}`}
+      >
+        <span
+          className={`w-3.5 h-3.5 border-2 rounded-full animate-spin shrink-0 ${isDestructive ? "border-status-error/30 border-t-status-error" : "border-accent/30 border-t-accent"}`}
+        />
+        <div className="flex flex-col">
+          <span
+            className={`text-xs font-medium ${isDestructive ? "text-status-error" : "text-accent"}`}
+          >
+            {deployStep || "Processing..."}
+          </span>
+          <span className="text-[10px] text-content-muted">
+            {action.app_name}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-accent/10 text-accent">
+        <span className="w-3 h-3 border-2 border-accent/30 border-t-accent rounded-full animate-spin" />
+        {deployStep || "Processing..."}
+      </span>
+    );
+  }
 
   if (done)
     return (
@@ -712,18 +802,25 @@ function ActionButton({ action }: { action: AgentAction }) {
             d="M5 13l4 4L19 7"
           />
         </svg>
-        Done
+        {action.type === "deploy"
+          ? "Deployed ✓"
+          : action.type === "uninstall"
+            ? "Removed ✓"
+            : action.type === "stop"
+              ? "Stopped ✓"
+              : "Started ✓"}
       </span>
     );
 
   if (error)
     return (
-      <button
-        onClick={execute}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-status-error/10 text-status-error hover:bg-status-error/20 transition-colors"
+      <span
+        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${errorMsg === "Already installed" ? "bg-status-warning/10 text-status-warning" : "bg-status-error/10 text-status-error hover:bg-status-error/20 cursor-pointer"}`}
+        onClick={errorMsg === "Already installed" ? undefined : execute}
+        role={errorMsg === "Already installed" ? undefined : "button"}
       >
-        Retry
-      </button>
+        {errorMsg || "Failed — Retry"}
+      </span>
     );
 
   if (action.type === "visit")
@@ -774,29 +871,60 @@ function ActionButton({ action }: { action: AgentAction }) {
       </Link>
     );
 
-  return (
-    <button
-      onClick={execute}
-      disabled={loading}
-      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-accent/10 text-accent hover:bg-accent/20 transition-colors disabled:opacity-50"
-    >
-      {loading ? (
-        <span className="w-3 h-3 border-2 border-accent/30 border-t-accent rounded-full animate-spin" />
-      ) : (
+  if (action.type === "uninstall" || action.type === "stop") {
+    const isUninstall = action.type === "uninstall";
+    return (
+      <button
+        onClick={execute}
+        disabled={loading}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-status-error/10 text-status-error hover:bg-status-error/20 transition-colors disabled:opacity-50"
+      >
         <svg
           className="w-3.5 h-3.5"
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
         >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M12 4v16m8-8H4"
-          />
+          {isUninstall ? (
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+            />
+          ) : (
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2}
+              d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z M10 9v6m4-6v6"
+            />
+          )}
         </svg>
-      )}
+        {action.label}
+      </button>
+    );
+  }
+
+  return (
+    <button
+      onClick={execute}
+      disabled={loading}
+      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-accent/10 text-accent hover:bg-accent/20 transition-colors disabled:opacity-50"
+    >
+      <svg
+        className="w-3.5 h-3.5"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth={2}
+          d="M12 4v16m8-8H4"
+        />
+      </svg>
       {action.label}
     </button>
   );

@@ -75,7 +75,7 @@ export interface AgentPromptRequest {
 }
 
 export interface AgentAction {
-  type: 'deploy' | 'start' | 'visit' | 'navigate';
+  type: 'deploy' | 'start' | 'stop' | 'uninstall' | 'visit' | 'navigate';
   label: string;
   app_name?: string;
   url?: string;

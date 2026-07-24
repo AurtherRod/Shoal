@@ -61,7 +61,7 @@ export interface AgentResponse {
  * Suggested action the frontend can render as a button.
  */
 export interface AgentAction {
-  type: 'deploy' | 'start' | 'visit' | 'navigate';
+  type: 'deploy' | 'start' | 'stop' | 'uninstall' | 'visit' | 'navigate';
   label: string;
   app_name?: string;
   url?: string;
@@ -72,7 +72,7 @@ export interface AgentAction {
  */
 interface LLMContext {
   systemPrompt: string;
-  catalog: { app_name: string; description: string }[];
+  catalog: { app_name: string; description: string; long_description: string }[];
   deployedApps: { app_name: string; status: string; url: string | null }[];
   appSchemas: ConnectorSchema[];
   appData: { appName: string; events: ConnectorEvent[] }[];
@@ -90,14 +90,25 @@ Your capabilities:
 1. **App Recommendations**: When users describe a need or task, suggest the best app(s) from the platform catalog that can help. Explain what the app does and how it solves their problem.
 2. **Cross-app Queries**: Query and analyze data across deployed and running apps via App_Connectors.
 3. **Guidance**: Help users understand how their deployed apps work together and suggest workflows.
+4. **Technical Help**: Provide configuration examples, code snippets, API usage guides, and troubleshooting steps.
 
-Rules:
+Formatting rules:
+- Use **markdown** in your responses. The user's interface renders markdown properly.
+- Use \`\`\`language for code blocks (e.g. \`\`\`bash, \`\`\`json, \`\`\`yaml, \`\`\`javascript).
+- Use **bold** for emphasis, bullet lists for multiple items, and headings (### ) to structure longer answers.
+- Use inline \`code\` for app names, commands, file paths, and config keys.
+- When showing configurations, docker commands, API calls, or setup steps, always use code blocks.
+
+Content rules:
 - When recommending apps, only suggest apps from the provided catalog. Never invent apps that don't exist.
+- IMPORTANT: Always check the "User's deployed apps" list first. If an app is already deployed, NEVER tell the user to deploy it again. Instead tell them it's already there.
 - If an app is NOT deployed yet, tell the user: "You can deploy it from the App Catalog in your dashboard."
 - If an app IS already deployed and running, tell the user they can access it at its subdomain URL (provided in the deployed apps list). Say something like: "It's already running — you can access it at <url>."
 - If an app IS deployed but stopped, tell the user: "It's deployed but currently stopped. You can start it from your Apps dashboard."
+- If the user asks to remove/uninstall/delete an app, confirm you can remove it and provide the uninstall action.
+- If the user asks to stop an app, confirm and provide the stop action.
 - If a user's need matches multiple apps, list them with brief explanations of trade-offs.
-- Always be actionable — give the user a clear next step (deploy, start, or visit URL).
+- Always be actionable — give the user a clear next step (deploy, start, visit URL, stop, or uninstall).
 - Be concise. Don't over-explain unless asked.
 - If no catalog app fits the user's need, say so honestly.`;
 
@@ -132,7 +143,7 @@ export async function callLLM(context: LLMContext): Promise<{ response: string; 
     { role: 'system', content: context.systemPrompt },
     {
       role: 'system',
-      content: `App Catalog (available to deploy):\n${context.catalog.map((a) => `- ${a.app_name}: ${a.description}`).join('\n')}`,
+      content: `App Catalog (available to deploy):\n${context.catalog.map((a) => `- **${a.app_name}**: ${a.description}${a.long_description ? ' — ' + a.long_description : ''}`).join('\n')}`,
     },
   ];
 
@@ -226,9 +237,9 @@ export async function executePrompt(
 
   // Step 2: Fetch app catalog for recommendations
   const catalogResult = await query(
-    `SELECT app_name, description FROM app_catalog ORDER BY app_name`
+    `SELECT app_name, description, long_description FROM app_catalog ORDER BY app_name`
   );
-  const catalog = catalogResult.rows as { app_name: string; description: string }[];
+  const catalog = catalogResult.rows as { app_name: string; description: string; long_description: string }[];
 
   // Step 3: Fetch all active connectors for this workspace (tenant isolation)
   const connectors = await getWorkspaceConnectors(workspaceId);
@@ -369,6 +380,11 @@ function generateActions(
   const responseLower = response.toLowerCase();
   const deployedMap = new Map(deployedApps.map((a) => [a.app_name.toLowerCase(), a]));
 
+  // Detect intent from the response
+  const isRemoveIntent = /\b(uninstall|remove|delete|removed|uninstalled)\b/.test(responseLower);
+  const isStopIntent = /\b(stop|stopped|shut down|shutdown)\b/.test(responseLower) && !isRemoveIntent;
+  const isDeployIntent = /\b(deploy|install|set up|setup)\b/.test(responseLower) && !isRemoveIntent;
+
   for (const catalogApp of catalog) {
     const appNameLower = catalogApp.app_name.toLowerCase();
     if (!responseLower.includes(appNameLower)) continue;
@@ -376,21 +392,35 @@ function generateActions(
     const deployed = deployedMap.get(appNameLower);
 
     if (!deployed) {
-      // App is in catalog but not deployed — suggest deploy
+      // App is in catalog but not deployed — suggest deploy (but not for remove/stop intents)
+      if (!isRemoveIntent && !isStopIntent) {
+        actions.push({
+          type: 'deploy',
+          label: `Deploy ${catalogApp.app_name}`,
+          app_name: catalogApp.app_name,
+        });
+      }
+    } else if (isRemoveIntent) {
+      // User wants to uninstall
       actions.push({
-        type: 'deploy',
-        label: `Deploy ${catalogApp.app_name}`,
-        app_name: catalogApp.app_name,
+        type: 'uninstall',
+        label: `Uninstall ${deployed.app_name}`,
+        app_name: deployed.app_name,
+      });
+    } else if (isStopIntent && deployed.status === 'running') {
+      // User wants to stop
+      actions.push({
+        type: 'stop',
+        label: `Stop ${deployed.app_name}`,
+        app_name: deployed.app_name,
       });
     } else if (deployed.status === 'stopped') {
-      // App is deployed but stopped — suggest start
       actions.push({
         type: 'start',
         label: `Start ${deployed.app_name}`,
         app_name: deployed.app_name,
       });
     } else if (deployed.status === 'running' && deployed.url) {
-      // App is running — suggest visit
       actions.push({
         type: 'visit',
         label: `Open ${deployed.app_name}`,
