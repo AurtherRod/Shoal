@@ -43,7 +43,7 @@ export class AppError extends Error {
     this.code = code;
     this.statusCode = ERROR_STATUS_MAP[code];
     this.details = details;
-    Object.setPrototypeOf(this, AppError.prototype);
+    Object.setPrototypeOf(this, new.target.prototype);
   }
 }
 
@@ -128,5 +128,26 @@ export class ResourceVerificationUnavailableError extends AppError {
   constructor(message: string = 'Resource verification temporarily unavailable', details: Record<string, unknown> = {}) {
     super('RESOURCE_VERIFICATION_UNAVAILABLE', message, details);
     this.name = 'ResourceVerificationUnavailableError';
+  }
+}
+
+export class HetznerApiError extends AppError {
+  constructor(message: string, details: Record<string, unknown> = {}) {
+    super('ORCHESTRATOR_ERROR', message, details);
+    this.name = 'HetznerApiError';
+  }
+}
+
+export class ProvisioningTimeoutError extends AppError {
+  constructor(message: string = 'Server provisioning timed out', details: Record<string, unknown> = {}) {
+    super('DEPLOYMENT_TIMEOUT', message, details);
+    this.name = 'ProvisioningTimeoutError';
+  }
+}
+
+export class ServiceUnavailableError extends AppError {
+  constructor(message: string = 'Service not configured', details: Record<string, unknown> = {}) {
+    super('CATALOG_UNAVAILABLE', message, details);
+    this.name = 'ServiceUnavailableError';
   }
 }

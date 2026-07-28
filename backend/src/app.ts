@@ -11,6 +11,7 @@ import appsRoutes from './routes/apps';
 import agentRoutes from './routes/agent';
 import conversationRoutes from './routes/conversations';
 import adminRoutes from './routes/admin';
+import { serverRoutes, serverAdminRoutes } from './routes/servers';
 import { getMemoryStatus } from './services/memoryService';
 
 const app = express();
@@ -68,7 +69,9 @@ app.use('/api/catalog', catalogRoutes);
 app.use('/api/workspaces/:wsId/apps', appsRoutes);
 app.use('/api/workspaces/:wsId/agent', agentRoutes);
 app.use('/api/workspaces/:wsId/conversations', conversationRoutes);
+app.use('/api/workspaces/:wsId/server', serverRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/admin', serverAdminRoutes);
 
 // 9. SPA fallback — serve index.html for non-API routes (client-side routing)
 app.use((req, res, next) => {

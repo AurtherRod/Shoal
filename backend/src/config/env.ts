@@ -18,6 +18,11 @@ interface EnvConfig {
   BACKUP_ENCRYPTION_KEY: string;
   LLM_API_KEY: string;
   LLM_API_URL: string;
+  HETZNER_API_TOKEN: string;
+  HETZNER_DEFAULT_SERVER_TYPE: string;
+  HETZNER_DEFAULT_LOCATION: string;
+  HETZNER_DEFAULT_IMAGE: string;
+  HETZNER_SSH_KEY_NAME: string;
 }
 
 function requireEnv(key: string): string {
@@ -54,6 +59,11 @@ function loadEnvConfig(): EnvConfig {
     BACKUP_ENCRYPTION_KEY: optionalEnv('BACKUP_ENCRYPTION_KEY', ''),
     LLM_API_KEY: optionalEnv('LLM_API_KEY', ''),
     LLM_API_URL: optionalEnv('LLM_API_URL', 'https://api.openai.com/v1'),
+    HETZNER_API_TOKEN: optionalEnv('HETZNER_API_TOKEN', ''),
+    HETZNER_DEFAULT_SERVER_TYPE: optionalEnv('HETZNER_DEFAULT_SERVER_TYPE', '') || 'cx22',
+    HETZNER_DEFAULT_LOCATION: optionalEnv('HETZNER_DEFAULT_LOCATION', '') || 'nbg1',
+    HETZNER_DEFAULT_IMAGE: optionalEnv('HETZNER_DEFAULT_IMAGE', '') || 'ubuntu-22.04',
+    HETZNER_SSH_KEY_NAME: optionalEnv('HETZNER_SSH_KEY_NAME', '') || 'default',
   };
 }
 

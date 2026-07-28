@@ -1,4 +1,5 @@
 import app from './app';
+import { env } from './config/env';
 import { startEventListener, stopEventListener } from './services/eventListener';
 import { startMetricsCollector, stopMetricsCollector } from './services/metricsCollector';
 
@@ -6,6 +7,11 @@ const PORT = process.env.PORT || 3000;
 
 const server = app.listen(PORT, () => {
   console.log(`ShoalAI Backend API listening on port ${PORT}`);
+
+  // Startup check: warn if Hetzner integration is not configured
+  if (!env.HETZNER_API_TOKEN) {
+    console.warn('WARNING: HETZNER_API_TOKEN is not set. Hetzner provisioning endpoints are disabled.');
+  }
 
   // Start Docker event listener for OOM kills (non-blocking)
   startEventListener().catch((err) => {
