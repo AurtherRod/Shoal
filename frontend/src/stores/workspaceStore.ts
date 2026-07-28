@@ -157,6 +157,29 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   fetchHealth: async () => {
     try {
+      const { workspace } = get();
+      if (workspace) {
+        // Try to fetch stats from the linked Hetzner server
+        try {
+          const serverStats = await apiClient.get<{ stats: { memory_total_mb: number; memory_used_mb: number; memory_available_mb: number; running_containers: number } | null }>(`/api/workspaces/${workspace.id}/server/stats`);
+          if (serverStats.stats) {
+            set({
+              health: {
+                status: 'ok',
+                memory: {
+                  infrastructure_reserved_mb: 0,
+                  total_allocated_to_apps_mb: serverStats.stats.memory_used_mb,
+                  available_capacity_mb: serverStats.stats.memory_available_mb,
+                  running_instances: serverStats.stats.running_containers,
+                },
+              },
+            });
+            return;
+          }
+        } catch {
+          // Fall through to generic health
+        }
+      }
       const health = await apiClient.get<HealthResponse>(API.HEALTH);
       set({ health });
     } catch {

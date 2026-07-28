@@ -247,6 +247,69 @@ serverRoutes.get('/', async (req: Request, res: Response, next: NextFunction) =>
   }
 });
 
+/**
+ * GET /api/workspaces/:wsId/server/stats
+ * Get live resource stats (CPU, memory, disk) from the user's Hetzner server.
+ */
+serverRoutes.get('/stats', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const wsId = req.params.wsId;
+
+    // Verify user owns this workspace
+    const wsResult = await query(
+      'SELECT id FROM workspaces WHERE id = $1 AND user_id = $2',
+      [wsId, req.userId],
+    );
+    if (wsResult.rows.length === 0) {
+      return next(new NotFoundError('Workspace not found'));
+    }
+
+    // Get server IP
+    const serverResult = await query(
+      'SELECT ipv4_address, server_type FROM hetzner_servers WHERE workspace_id = $1',
+      [wsId],
+    );
+
+    if (serverResult.rows.length === 0 || !serverResult.rows[0].ipv4_address) {
+      return res.json({ stats: null, message: 'No server linked' });
+    }
+
+    const serverIp = serverResult.rows[0].ipv4_address;
+    const serverType = serverResult.rows[0].server_type;
+
+    // SSH into server and get stats
+    const { defaultSshExecutor } = await import('../services/bootstrapService');
+    const statsCommand = `echo "CPU_CORES:$(nproc)" && echo "MEM_TOTAL:$(free -m | awk '/^Mem:/{print $2}')" && echo "MEM_USED:$(free -m | awk '/^Mem:/{print $3}')" && echo "DISK_TOTAL:$(df -BM / | awk 'NR==2{print $2}' | tr -d 'M')" && echo "DISK_USED:$(df -BM / | awk 'NR==2{print $3}' | tr -d 'M')" && echo "LOAD:$(cat /proc/loadavg | awk '{print $1}')" && echo "CONTAINERS:$(docker ps -q 2>/dev/null | wc -l)"`;
+
+    const output = await defaultSshExecutor(serverIp, env.HETZNER_SSH_KEY_NAME, statsCommand, 10000);
+    const outputStr = typeof output === 'string' ? output : (output as { stdout?: string })?.stdout || '';
+
+    // Parse output
+    const stats: Record<string, string> = {};
+    for (const line of outputStr.split('\n')) {
+      const [key, value] = line.split(':');
+      if (key && value) stats[key.trim()] = value.trim();
+    }
+
+    res.json({
+      stats: {
+        cpu_cores: parseInt(stats.CPU_CORES) || 0,
+        memory_total_mb: parseInt(stats.MEM_TOTAL) || 0,
+        memory_used_mb: parseInt(stats.MEM_USED) || 0,
+        memory_available_mb: (parseInt(stats.MEM_TOTAL) || 0) - (parseInt(stats.MEM_USED) || 0),
+        disk_total_mb: parseInt(stats.DISK_TOTAL) || 0,
+        disk_used_mb: parseInt(stats.DISK_USED) || 0,
+        load_average: parseFloat(stats.LOAD) || 0,
+        running_containers: parseInt(stats.CONTAINERS) || 0,
+        server_type: serverType,
+      },
+    });
+  } catch (err) {
+    // If SSH fails, return null stats instead of error
+    res.json({ stats: null, message: 'Unable to fetch server stats' });
+  }
+});
+
 // ============ ADMIN ROUTES ============
 
 export const serverAdminRoutes = Router();

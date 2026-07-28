@@ -86,6 +86,41 @@ export default function DashboardPage() {
   const runningApps = apps.filter((a) => a.status === "running");
   const stoppedApps = apps.filter((a) => a.status === "stopped");
 
+  // If no server stats available, show contact admin message
+  if (!health || memoryTotal === 0) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-content-primary">Dashboard</h1>
+          <p className="text-sm text-content-muted mt-0.5">
+            Welcome back — here's your workspace overview.
+          </p>
+        </div>
+        <Card>
+          <div className="text-center py-8">
+            <div className="text-4xl mb-4">🖥️</div>
+            <h2 className="text-lg font-semibold text-content-primary mb-2">
+              No Server Attached
+            </h2>
+            <p className="text-sm text-content-secondary mb-4">
+              Your workspace doesn't have a server provisioned yet. A server is
+              required to deploy applications.
+            </p>
+            <p className="text-sm text-content-muted">
+              Please contact your administrator at{" "}
+              <a
+                href="mailto:contact@shoalai.cloud"
+                className="text-accent hover:underline font-medium"
+              >
+                contact@shoalai.cloud
+              </a>
+            </p>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
   // Metrics for charts
   return (
     <div className="space-y-6">

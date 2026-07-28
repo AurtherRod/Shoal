@@ -64,10 +64,11 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
       });
     }
 
-    // Fallback: deploy locally via Docker
-    const result = await deployApp(wsId, app_name);
-
-    res.status(201).json(result);
+    // No server attached — reject deployment
+    throw new ValidationError(
+      'No server is provisioned for this workspace. Please contact your administrator at contact@shoalai.cloud',
+      { workspaceId: wsId },
+    );
   } catch (err) {
     next(err);
   }
@@ -76,6 +77,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 /**
  * GET /api/workspaces/:wsId/apps
  * List all app instances in a workspace.
+ * If workspace has a Hetzner server, checks live container status via SSH.
  */
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -98,7 +100,63 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
       [wsId]
     );
 
-    res.status(200).json(result.rows);
+    const apps = result.rows;
+
+    // If workspace has a Hetzner server, sync live container statuses
+    if (apps.length > 0) {
+      const serverResult = await dbQuery(
+        'SELECT ipv4_address FROM hetzner_servers WHERE workspace_id = $1',
+        [wsId],
+      );
+
+      if (serverResult.rows.length > 0 && serverResult.rows[0].ipv4_address) {
+        const serverIp = serverResult.rows[0].ipv4_address;
+        try {
+          const { defaultSshExecutor } = await import('../services/bootstrapService');
+          // Get running container names from the server
+          const output = await defaultSshExecutor(
+            serverIp,
+            env.HETZNER_SSH_KEY_NAME,
+            'docker ps --format "{{.Names}}" 2>/dev/null',
+            10000,
+          );
+          const runningContainers = new Set(
+            (typeof output === 'string' ? output : (output as { stdout?: string })?.stdout || '')
+              .split('\n')
+              .map((n: string) => n.trim())
+              .filter(Boolean),
+          );
+
+          // Get workspace slug for container name matching
+          const wsResult = await dbQuery('SELECT slug FROM workspaces WHERE id = $1', [wsId]);
+          const slug = wsResult.rows[0]?.slug || '';
+
+          // Update statuses based on live data
+          for (const app of apps) {
+            const containerName = `${app.app_name}-${slug}`;
+            const isRunning = runningContainers.has(containerName);
+
+            if (app.status === 'running' && !isRunning) {
+              app.status = 'stopped';
+              await dbQuery(
+                "UPDATE app_instances SET status = 'stopped', updated_at = NOW() WHERE id = $1",
+                [app.id],
+              );
+            } else if (app.status === 'stopped' && isRunning) {
+              app.status = 'running';
+              await dbQuery(
+                "UPDATE app_instances SET status = 'running', updated_at = NOW() WHERE id = $1",
+                [app.id],
+              );
+            }
+          }
+        } catch {
+          // If SSH fails, just return DB statuses (best-effort sync)
+        }
+      }
+    }
+
+    res.status(200).json(apps);
   } catch (err) {
     next(err);
   }

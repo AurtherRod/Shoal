@@ -113,6 +113,47 @@ export async function uninstallApp(
   const instance = instanceResult.rows[0];
   const { app_name, swarm_service_id, volume_path, db_schema_name } = instance;
 
+  // Check if this is an SSH-deployed app (no swarm_service_id → deployed on Hetzner server)
+  if (!swarm_service_id) {
+    // SSH-deployed app: remove container on remote server and delete record
+    try {
+      const { env } = await import('../config/env');
+      const { defaultSshExecutor } = await import('./bootstrapService');
+
+      // Get the server IP for this workspace
+      const serverResult = await dbQuery(
+        'SELECT ipv4_address FROM hetzner_servers WHERE workspace_id = $1',
+        [workspaceId],
+      );
+
+      if (serverResult.rows.length > 0 && serverResult.rows[0].ipv4_address) {
+        const serverIp = serverResult.rows[0].ipv4_address;
+        // Get workspace slug for container name
+        const wsResult = await dbQuery('SELECT slug FROM workspaces WHERE id = $1', [workspaceId]);
+        const workspaceSlug = wsResult.rows[0]?.slug || 'workspace';
+        const containerName = `${app_name}-${workspaceSlug}`;
+
+        // Remove the container via SSH (best-effort)
+        try {
+          await defaultSshExecutor(serverIp, env.HETZNER_SSH_KEY_NAME, `docker rm -f ${containerName}`, 15000);
+        } catch {
+          // Container may already be gone — that's fine
+        }
+      }
+    } catch {
+      // If SSH fails, still proceed with DB cleanup
+    }
+
+    // Delete the app instance record
+    await dbQuery('DELETE FROM app_instances WHERE id = $1', [appInstanceId]);
+
+    return {
+      success: true,
+      message: `App ${app_name} uninstalled successfully`,
+      app_id: appInstanceId,
+      app_name,
+    };
+  }
   // Step 1: Remove Docker service/container (within 30s)
   try {
     if (swarm_service_id) {
