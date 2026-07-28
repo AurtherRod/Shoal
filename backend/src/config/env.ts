@@ -23,6 +23,7 @@ interface EnvConfig {
   HETZNER_DEFAULT_LOCATION: string;
   HETZNER_DEFAULT_IMAGE: string;
   HETZNER_SSH_KEY_NAME: string;
+  CF_DNS_API_TOKEN: string;
 }
 
 function requireEnv(key: string): string {
@@ -64,6 +65,7 @@ function loadEnvConfig(): EnvConfig {
     HETZNER_DEFAULT_LOCATION: optionalEnv('HETZNER_DEFAULT_LOCATION', '') || 'nbg1',
     HETZNER_DEFAULT_IMAGE: optionalEnv('HETZNER_DEFAULT_IMAGE', '') || 'ubuntu-22.04',
     HETZNER_SSH_KEY_NAME: optionalEnv('HETZNER_SSH_KEY_NAME', '') || 'default',
+    CF_DNS_API_TOKEN: optionalEnv('CF_DNS_API_TOKEN', ''),
   };
 }
 

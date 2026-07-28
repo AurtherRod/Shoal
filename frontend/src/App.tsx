@@ -16,6 +16,7 @@ const AppDetailPage = lazy(() => import("./pages/customer/AppDetailPage"));
 const AgentChatPage = lazy(() => import("./pages/customer/AgentChatPage"));
 const OverviewPage = lazy(() => import("./pages/admin/OverviewPage"));
 const UsersPage = lazy(() => import("./pages/admin/UsersPage"));
+const UserManagePage = lazy(() => import("./pages/admin/UserManagePage"));
 const CatalogManagementPage = lazy(
   () => import("./pages/admin/CatalogManagementPage"),
 );
@@ -64,6 +65,10 @@ function App() {
               <Route element={<AdminRoute />}>
                 <Route path="/admin" element={<OverviewPage />} />
                 <Route path="/admin/users" element={<UsersPage />} />
+                <Route
+                  path="/admin/users/:userId/manage"
+                  element={<UserManagePage />}
+                />
                 <Route
                   path="/admin/catalog"
                   element={<CatalogManagementPage />}

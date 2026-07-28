@@ -79,7 +79,7 @@ router.get('/users', async (req: Request, res: Response, next: NextFunction) => 
 
 /**
  * GET /api/admin/users/:userId/details
- * Get detailed info about a user's workspace and apps
+ * Get detailed info about a user's workspace, apps, and server
  */
 router.get('/users/:userId/details', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -108,7 +108,21 @@ router.get('/users/:userId/details', async (req: Request, res: Response, next: N
       total_memory_mb = apps.reduce((sum, a) => sum + (a.memory_limit_mb || 0), 0);
     }
 
-    res.json({ workspace_slug, apps, total_memory_mb });
+    // Fetch server info
+    let server = null;
+    const serverResult = await query(
+      `SELECT hs.id, hs.hetzner_server_id, hs.server_name, hs.ipv4_address, hs.ipv6_address,
+              hs.server_type, hs.status, hs.location, hs.error_output, hs.created_at
+       FROM hetzner_servers hs
+       JOIN workspaces w ON w.id = hs.workspace_id
+       WHERE w.user_id = $1`,
+      [userId]
+    );
+    if (serverResult.rows.length > 0) {
+      server = serverResult.rows[0];
+    }
+
+    res.json({ workspace_slug, apps, total_memory_mb, server });
   } catch (err) { next(err); }
 });
 

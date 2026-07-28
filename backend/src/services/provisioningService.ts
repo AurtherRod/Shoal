@@ -8,6 +8,7 @@
 import { query } from '../config/database';
 import { HetznerConnector } from '../connectors/hetznerConnector';
 import { env } from '../config/env';
+import { createDnsRecord } from './cloudflareService';
 import {
   ServerRecord,
   ServerStatus,
@@ -149,6 +150,13 @@ export class ProvisioningService {
         `UPDATE hetzner_servers SET status = 'running', updated_at = NOW() WHERE id = $1`,
         [serverId],
       );
+
+      // Step 7: Create wildcard DNS record (*.workspace-slug.domain → server IP)
+      if (env.DOMAIN && env.CF_DNS_API_TOKEN && ipv4Address) {
+        createDnsRecord(`*.${workspaceSlug}`, ipv4Address).catch((err) => {
+          console.error(`[DNS] Failed to create wildcard record for ${workspaceSlug}: ${err}`);
+        });
+      }
 
       return {
         serverId,

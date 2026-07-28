@@ -20,6 +20,7 @@ import {
   ValidationError,
 } from '../utils/errors';
 import { SshExecutor, defaultSshExecutor } from './bootstrapService';
+import { createDnsRecord } from './cloudflareService';
 
 // --- Constants ---
 
@@ -49,7 +50,7 @@ interface AppCatalogEntry {
 /**
  * Generates an access link for a deployed application.
  *
- * - If domain is configured: https://{appName}-{workspaceSlug}.{domain}
+ * - If domain is configured: https://{appName}.{workspaceSlug}.{domain}
  * - If no domain: http://{serverIpv4}:{applicationPort}
  */
 export function generateAccessLink(
@@ -60,7 +61,7 @@ export function generateAccessLink(
   applicationPort: number,
 ): string {
   if (domain) {
-    return `https://${appName}-${workspaceSlug}.${domain}`;
+    return `https://${appName}.${workspaceSlug}.${domain}`;
   }
   return `http://${serverIpv4}:${applicationPort}`;
 }
@@ -208,8 +209,22 @@ export class SSHDeployService {
         );
       }
 
-      // 4b. Run the Docker container
-      const runCommand = `docker run -d --name ${containerName} -p ${applicationPort}:${applicationPort} --memory=${app.memory_mb}m ${dockerImage}`;
+      // 4b. Run the Docker container with Traefik labels for automatic HTTPS routing
+      const subdomain = `${app.app_name}.${workspaceSlug}`;
+      const routerName = `${app.app_name}-${workspaceSlug}`; // Traefik router identifier (no dots)
+      const traefikLabels = env.DOMAIN
+        ? [
+            `--label traefik.enable=true`,
+            `--label 'traefik.http.routers.${routerName}.rule=Host(\`${subdomain}.${env.DOMAIN}\`)'`,
+            `--label traefik.http.routers.${routerName}.entrypoints=websecure`,
+            `--label traefik.http.routers.${routerName}.tls.certresolver=letsencrypt`,
+            `--label traefik.http.services.${routerName}.loadbalancer.server.port=${applicationPort}`,
+          ].join(' ')
+        : '';
+
+      // Use --network web when domain is configured (Traefik routing), otherwise port binding
+      const networkFlag = env.DOMAIN ? '--network web' : `-p ${applicationPort}:${applicationPort}`;
+      const runCommand = `docker run -d --name ${containerName} ${networkFlag} --memory=${app.memory_mb}m ${traefikLabels} ${dockerImage}`;
       const runTimeoutMs = DEPLOY_TOTAL_TIMEOUT_MS - (Date.now() - startTime);
 
       if (runTimeoutMs <= 0) {
@@ -247,6 +262,9 @@ export class SSHDeployService {
 
       appInstanceId = insertResult.rows[0].id;
       const deployedAt = insertResult.rows[0].deployed_at;
+
+      // Step 6: DNS is handled by wildcard record created during provisioning
+      // (*.workspace-slug.domain → server IP)
 
       return {
         appInstanceId: appInstanceId!,

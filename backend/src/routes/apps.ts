@@ -1,5 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { deployApp } from '../services/deploymentService';
+import { SSHDeployService } from '../services/sshDeployService';
 import { stopApp, restartApp, getStatus } from '../services/lifecycleService';
 import { uninstallApp } from '../services/uninstallService';
 import { getWorkspaceById } from '../services/workspaceService';
@@ -16,7 +17,8 @@ const router = Router({ mergeParams: true });
 /**
  * POST /api/workspaces/:wsId/apps
  * Deploy an app from the catalog into a workspace.
- * Requires authentication (userId from JWT middleware).
+ * If the user has a linked Hetzner server, deploys via SSH to that server.
+ * Otherwise, falls back to local Docker deployment.
  */
 router.post('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -38,6 +40,31 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
       throw new ValidationError('app_name is required', { field: 'app_name' });
     }
 
+    // Check if workspace has a linked Hetzner server
+    const serverResult = await dbQuery(
+      `SELECT id, workspace_id, hetzner_server_id, server_name, ipv4_address, ipv6_address,
+              server_type, status, location, error_output, retry_count, created_at, updated_at
+       FROM hetzner_servers WHERE workspace_id = $1`,
+      [wsId]
+    );
+
+    if (serverResult.rows.length > 0) {
+      // Deploy via SSH to the Hetzner server
+      const serverRecord = serverResult.rows[0];
+      const sshDeployService = new SSHDeployService();
+      const result = await sshDeployService.deploy(wsId, app_name, serverRecord);
+      return res.status(201).json({
+        id: result.appInstanceId,
+        workspace_id: wsId,
+        app_name,
+        status: result.status,
+        subdomain_url: result.accessLink,
+        memory_limit_mb: result.memoryMb,
+        deployed_at: result.deployedAt,
+      });
+    }
+
+    // Fallback: deploy locally via Docker
     const result = await deployApp(wsId, app_name);
 
     res.status(201).json(result);

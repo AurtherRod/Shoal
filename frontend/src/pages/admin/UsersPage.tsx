@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -17,13 +18,28 @@ interface AdminUsersResponse {
   limit: number;
 }
 
+interface ServerInfo {
+  id: string;
+  hetzner_server_id: number | null;
+  server_name: string;
+  ipv4_address: string | null;
+  ipv6_address: string | null;
+  server_type: string;
+  status: string;
+  location: string;
+  error_output: string | null;
+  created_at: string;
+}
+
 interface UserDetails {
   workspace_slug: string | null;
   apps: Pick<AppInstance, "app_name" | "status" | "memory_limit_mb">[];
   total_memory_mb: number;
+  server: ServerInfo | null;
 }
 
 export default function UsersPage() {
+  const navigate = useNavigate();
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -102,6 +118,7 @@ export default function UsersPage() {
         workspace_slug: user.workspace_slug,
         apps: [],
         total_memory_mb: 0,
+        server: null,
       });
     } finally {
       setDetailsLoading(false);
@@ -257,6 +274,10 @@ export default function UsersPage() {
                     onDisableClick={handleDisableClick}
                     onEnableClick={handleEnableClick}
                     onDeleteClick={handleDeleteClick}
+                    onManageClick={(e, u) => {
+                      e.stopPropagation();
+                      navigate(`/admin/users/${u.id}/manage`);
+                    }}
                     formatDate={formatDate}
                   />
                 ))}
@@ -328,6 +349,7 @@ interface UserRowProps {
   onDisableClick: (e: React.MouseEvent, user: AdminUser) => void;
   onEnableClick: (e: React.MouseEvent, user: AdminUser) => void;
   onDeleteClick: (e: React.MouseEvent, user: AdminUser) => void;
+  onManageClick: (e: React.MouseEvent, user: AdminUser) => void;
   formatDate: (dateStr: string) => string;
 }
 
@@ -340,6 +362,7 @@ function UserRow({
   onDisableClick,
   onEnableClick,
   onDeleteClick,
+  onManageClick,
   formatDate,
 }: UserRowProps) {
   return (
@@ -384,6 +407,14 @@ function UserRow({
         </td>
         <td className="px-6 py-4 text-right">
           <div className="flex items-center justify-end gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={(e) => onManageClick(e, user)}
+              aria-label={`Manage user ${user.email}`}
+            >
+              Manage
+            </Button>
             {user.is_disabled ? (
               <Button
                 variant="secondary"

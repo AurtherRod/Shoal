@@ -16,7 +16,9 @@ export function generateAccessLink(
   applicationPort: number,
 ): string {
   if (domain) {
-    return `https://${appName}-${workspaceSlug}.${domain}`;
+    // Format: https://{app}.{workspace}.{domain}
+    // Wildcard DNS *.{workspace}.{domain} points to user's server
+    return `https://${appName}.${workspaceSlug}.${domain}`;
   }
   return `http://${serverIpv4}:${applicationPort}`;
 }

@@ -120,7 +120,7 @@ export interface ApprovalResult {
 export async function approveUser(userId: string, serverTypeOverride?: string): Promise<ApprovalResult> {
   const provisioningService = createProvisioningService();
 
-  // 1. Validate user exists and status is "pending_approval" (Req 8.6)
+  // 1. Validate user exists and status allows provisioning (Req 8.6)
   const userResult = await query(
     'SELECT id, email, status FROM users WHERE id = $1',
     [userId],
@@ -130,10 +130,12 @@ export async function approveUser(userId: string, serverTypeOverride?: string): 
     throw new ValidationError('User not found', { userId });
   }
 
-  if (userResult.rows[0].status !== 'pending_approval') {
+  const userStatus = userResult.rows[0].status;
+  // Allow both "pending_approval" (first time) and "approved" (re-provision after server deletion)
+  if (userStatus !== 'pending_approval' && userStatus !== 'approved') {
     throw new ValidationError('User cannot be approved', {
       userId,
-      currentStatus: userResult.rows[0].status,
+      currentStatus: userStatus,
     });
   }
 
