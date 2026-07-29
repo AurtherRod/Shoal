@@ -22,6 +22,14 @@ import {
 import { SshExecutor, defaultSshExecutor } from './bootstrapService';
 import { createDnsRecord } from './cloudflareService';
 
+/**
+ * Sanitizes a string for safe use in shell commands.
+ * Only allows alphanumeric, hyphens, underscores, dots, colons, and forward slashes.
+ */
+function sanitizeForShell(input: string): string {
+  return input.replace(/[^a-zA-Z0-9\-_\.:/]/g, '');
+}
+
 // --- Constants ---
 
 const SSH_CONNECT_TIMEOUT_MS = 30_000; // 30 seconds for SSH connection
@@ -165,9 +173,9 @@ export class SSHDeployService {
       applicationPort,
     );
 
-    // Construct container name
-    const containerName = `${app.app_name}-${workspaceSlug}`;
-    const dockerImage = `${app.docker_image}:${app.image_tag}`;
+    // Construct container name (sanitized for safe shell use)
+    const containerName = sanitizeForShell(`${app.app_name}-${workspaceSlug}`);
+    const dockerImage = sanitizeForShell(`${app.docker_image}:${app.image_tag}`);
     const volumePath = `/opt/shoal/apps/${workspaceId}/${app.app_name}`;
 
     // Track partial resource creation for cleanup

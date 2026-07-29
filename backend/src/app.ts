@@ -1,5 +1,7 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { requestLogger } from './middleware/requestLogger';
 import { authenticate } from './middleware/authenticate';
@@ -16,18 +18,46 @@ import { getMemoryStatus } from './services/memoryService';
 
 const app = express();
 
-// --- Middleware order: CORS → Logger → JSON parser → Auth (selective) → Routes → Error handler ---
+// --- Middleware order: Helmet → CORS → Logger → Rate limit → JSON parser → Auth (selective) → Routes → Error handler ---
 
-// 1. CORS - allow all origins for MVP
-app.use(cors());
+// 1. Security headers
+app.use(helmet());
 
-// 2. Request logging (simple stdout JSON)
+// 2. CORS - restrict in production
+app.use(cors({
+  origin: process.env.NODE_ENV === 'production'
+    ? [process.env.FRONTEND_URL || 'https://shoalai.cloud']
+    : true, // Allow all in development
+  credentials: true,
+}));
+
+// 3. Request logging (simple stdout JSON)
 app.use(requestLogger);
 
-// 3. JSON body parser
-app.use(express.json());
+// 4. Rate limiting for auth endpoints (prevent brute force)
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10, // 10 attempts per window
+  message: { error: { code: 'RATE_LIMITED', message: 'Too many attempts, please try again later', details: {} } },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use('/api/auth', authLimiter);
 
-// 4. Health check endpoint (no auth required - registered before global auth)
+// 5. General API rate limiter
+const apiLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000, // 1 minute
+  max: 100, // 100 requests per minute
+  message: { error: { code: 'RATE_LIMITED', message: 'Too many requests', details: {} } },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use('/api', apiLimiter);
+
+// 6. JSON body parser with size limit
+app.use(express.json({ limit: '1mb' }));
+
+// 7. Health check endpoint (no auth required - registered before global auth)
 app.get('/api/health', async (_req, res) => {
   let memory: {
     infrastructure_reserved_mb: number;
@@ -52,18 +82,18 @@ app.get('/api/health', async (_req, res) => {
   res.json({ status: 'ok', memory });
 });
 
-// 5. Auth routes (no auth required - registered before global auth)
+// 8. Auth routes (no auth required - registered before global auth)
 app.use('/api/auth', authRoutes);
 
-// 6. Serve frontend static files (no auth required)
+// 9. Serve frontend static files (no auth required)
 const publicDir = path.join(__dirname, '..', 'public');
 app.use(express.static(publicDir));
 
-// 7. Global authentication middleware (applies to all subsequent API routes)
+// 10. Global authentication middleware (applies to all subsequent API routes)
 //    Routes registered above (health, auth, static) are not affected.
 app.use('/api', authenticate);
 
-// 8. Protected API routes (all require valid JWT)
+// 11. Protected API routes (all require valid JWT)
 app.use('/api/workspaces', workspaceRoutes);
 app.use('/api/catalog', catalogRoutes);
 app.use('/api/workspaces/:wsId/apps', appsRoutes);
@@ -73,7 +103,7 @@ app.use('/api/workspaces/:wsId/server', serverRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/admin', serverAdminRoutes);
 
-// 9. SPA fallback — serve index.html for non-API routes (client-side routing)
+// 12. SPA fallback — serve index.html for non-API routes (client-side routing)
 app.use((req, res, next) => {
   if (req.path.startsWith('/api')) {
     // API 404
@@ -92,7 +122,7 @@ app.use((req, res, next) => {
   }
 });
 
-// 10. Global error handler (must be registered last)
+// 13. Global error handler (must be registered last)
 app.use(errorHandler);
 
 export default app;

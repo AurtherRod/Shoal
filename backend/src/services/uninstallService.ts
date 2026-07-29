@@ -9,6 +9,14 @@ import { NotFoundError, AppError } from '../utils/errors';
 const execAsync = promisify(exec);
 
 /**
+ * Sanitizes a string for safe use in shell commands.
+ * Only allows alphanumeric, hyphens, underscores, dots, colons, and forward slashes.
+ */
+function sanitizeForShell(input: string): string {
+  return input.replace(/[^a-zA-Z0-9\-_\.:/]/g, '');
+}
+
+/**
  * Uninstall Service
  *
  * Handles full app uninstallation lifecycle:
@@ -131,7 +139,7 @@ export async function uninstallApp(
         // Get workspace slug for container name
         const wsResult = await dbQuery('SELECT slug FROM workspaces WHERE id = $1', [workspaceId]);
         const workspaceSlug = wsResult.rows[0]?.slug || 'workspace';
-        const containerName = `${app_name}-${workspaceSlug}`;
+        const containerName = sanitizeForShell(`${app_name}-${workspaceSlug}`);
 
         // Remove the container via SSH (best-effort)
         try {

@@ -87,7 +87,8 @@ export default function DashboardPage() {
   const stoppedApps = apps.filter((a) => a.status === "stopped");
 
   // If no server stats available, show contact admin message
-  if (!health || memoryTotal === 0) {
+  // Only show this if health is explicitly null AND there are no apps deployed
+  if (!health && apps.length === 0 && !isLoading) {
     return (
       <div className="space-y-6">
         <div>

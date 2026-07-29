@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
+import { query } from '../config/database';
 import { UnauthorizedError } from '../utils/errors';
 
 /**
@@ -22,41 +23,52 @@ interface JwtPayload {
  * Extracts and verifies Bearer token from the Authorization header.
  * Attaches `userId` to the request object on success.
  * Skips authentication for public paths (safety net).
+ * Checks if the user account is disabled.
  */
-export function authenticate(req: Request, _res: Response, next: NextFunction): void {
-  // Skip auth for public paths (use originalUrl for app-level mounting)
-  const checkPath = req.originalUrl || req.path;
-  if (PUBLIC_PATHS.some(p => checkPath === p || checkPath.startsWith(p + '/'))) {
-    next();
-    return;
-  }
-
-  const authHeader = req.headers.authorization;
-
-  if (!authHeader) {
-    next(new UnauthorizedError('Missing authorization token'));
-    return;
-  }
-
-  if (!authHeader.startsWith('Bearer ')) {
-    next(new UnauthorizedError('Invalid authorization format'));
-    return;
-  }
-
-  const token = authHeader.slice(7);
-
-  if (!token) {
-    next(new UnauthorizedError('Missing authorization token'));
-    return;
-  }
-
+export async function authenticate(req: Request, _res: Response, next: NextFunction): Promise<void> {
   try {
+    // Skip auth for public paths (use originalUrl for app-level mounting)
+    const checkPath = req.originalUrl || req.path;
+    if (PUBLIC_PATHS.some(p => checkPath === p || checkPath.startsWith(p + '/'))) {
+      next();
+      return;
+    }
+
+    const authHeader = req.headers.authorization;
+
+    if (!authHeader) {
+      next(new UnauthorizedError('Missing authorization token'));
+      return;
+    }
+
+    if (!authHeader.startsWith('Bearer ')) {
+      next(new UnauthorizedError('Invalid authorization format'));
+      return;
+    }
+
+    const token = authHeader.slice(7);
+
+    if (!token) {
+      next(new UnauthorizedError('Missing authorization token'));
+      return;
+    }
+
     const decoded = jwt.verify(token, env.JWT_SECRET, {
       algorithms: ['HS256'],
     }) as JwtPayload;
 
     if (!decoded.userId) {
       next(new UnauthorizedError('Invalid token payload'));
+      return;
+    }
+
+    // Check if user is disabled
+    const userCheck = await query(
+      'SELECT is_disabled FROM users WHERE id = $1',
+      [decoded.userId]
+    );
+    if (userCheck.rows.length === 0 || userCheck.rows[0].is_disabled) {
+      next(new UnauthorizedError('Account is disabled'));
       return;
     }
 

@@ -176,12 +176,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
             });
             return;
           }
+          // No server attached — set health to null so dashboard shows "No Server Attached"
+          set({ health: null });
+          return;
         } catch {
-          // Fall through to generic health
+          // Server stats endpoint failed — set health to null
+          set({ health: null });
+          return;
         }
       }
-      const health = await apiClient.get<HealthResponse>(API.HEALTH);
-      set({ health });
+      set({ health: null });
     } catch {
       // Don't show error for health fetch failures - it's non-critical
     }
