@@ -134,3 +134,25 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+# ---------------------------------------------------------------------------
+# Secrets and local scratch files — never commit these.
+# ---------------------------------------------------------------------------
+
+# All dotenv variants (the generic `.env` rule above only matches that exact
+# name, so cover the suffixed ones used for per-environment configuration).
+.env
+.env.*
+!.env.example
+
+# Local scratch/notes files that have historically held provisioning secrets.
+text.md
+notes.md
+scratch.md
+
+# Credential material
+*.pem
+*.key
+id_rsa
+id_ed25519
+acme.json
