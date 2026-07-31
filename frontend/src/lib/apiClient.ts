@@ -26,6 +26,16 @@ export function setAuthStoreAccessor(accessor: () => AuthStoreAccessor): void {
 }
 
 /**
+ * Per-request overrides.
+ * - timeoutMs: override the default 30s abort timeout (deployments need minutes)
+ * - retry: set false for non-idempotent calls that must never be replayed
+ */
+export interface RequestOptions {
+  timeoutMs?: number;
+  retry?: boolean;
+}
+
+/**
  * Custom error class for API errors that includes the response body.
  */
 export class ApiClientError extends Error {
@@ -59,34 +69,68 @@ class ApiClient {
     this.baseUrl = baseUrl;
   }
 
-  async get<T>(path: string, headers?: Record<string, string>): Promise<T> {
-    return this.request<T>(path, { method: 'GET', headers });
+  async get<T>(
+    path: string,
+    headers?: Record<string, string>,
+    opts?: RequestOptions,
+  ): Promise<T> {
+    return this.request<T>(path, { method: 'GET', headers }, opts);
   }
 
-  async post<T>(path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
-    return this.request<T>(path, {
-      method: 'POST',
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
+  async post<T>(
+    path: string,
+    body?: unknown,
+    headers?: Record<string, string>,
+    opts?: RequestOptions,
+  ): Promise<T> {
+    return this.request<T>(
+      path,
+      {
+        method: 'POST',
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      },
+      opts,
+    );
   }
 
-  async put<T>(path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
-    return this.request<T>(path, {
-      method: 'PUT',
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
+  async put<T>(
+    path: string,
+    body?: unknown,
+    headers?: Record<string, string>,
+    opts?: RequestOptions,
+  ): Promise<T> {
+    return this.request<T>(
+      path,
+      {
+        method: 'PUT',
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      },
+      opts,
+    );
   }
 
-  async delete<T>(path: string, headers?: Record<string, string>): Promise<T> {
-    return this.request<T>(path, { method: 'DELETE', headers });
+  async delete<T>(
+    path: string,
+    headers?: Record<string, string>,
+    opts?: RequestOptions,
+  ): Promise<T> {
+    return this.request<T>(path, { method: 'DELETE', headers }, opts);
   }
 
-  private async request<T>(path: string, options: RequestInit): Promise<T> {
+  private async request<T>(
+    path: string,
+    options: RequestInit,
+    opts?: RequestOptions,
+  ): Promise<T> {
     let lastError: unknown;
+    const timeoutMs = opts?.timeoutMs ?? CONFIG.REQUEST_TIMEOUT_MS;
+    // Long-running, non-idempotent calls (deployments) must not be replayed:
+    // a retried POST can start a second deployment of the same app.
+    const maxRetries = opts?.retry === false ? 0 : CONFIG.MAX_RETRIES;
 
-    for (let attempt = 0; attempt <= CONFIG.MAX_RETRIES; attempt++) {
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
       // Exponential backoff delay before retry (skip on first attempt)
       if (attempt > 0) {
         const delay = Math.pow(2, attempt - 1) * CONFIG.RETRY_BASE_DELAY_MS;
@@ -94,7 +138,7 @@ class ApiClient {
       }
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), CONFIG.REQUEST_TIMEOUT_MS);
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
       try {
         // Build headers with Content-Type and Bearer token
@@ -137,7 +181,7 @@ class ApiClient {
         if (response.status >= 500) {
           const errorBody = await response.json().catch(() => ({}));
           lastError = new ApiClientError(response.status, errorBody);
-          if (attempt < CONFIG.MAX_RETRIES) continue;
+          if (attempt < maxRetries) continue;
           throw lastError;
         }
 
@@ -158,14 +202,14 @@ class ApiClient {
         // AbortError = timeout, TypeError = network failure — both are retriable
         if (error instanceof DOMException && error.name === 'AbortError') {
           lastError = new Error('Request timed out');
-          if (attempt < CONFIG.MAX_RETRIES) continue;
+          if (attempt < maxRetries) continue;
           throw lastError;
         }
 
         if (error instanceof TypeError) {
           // Network error (fetch throws TypeError for network failures)
           lastError = error;
-          if (attempt < CONFIG.MAX_RETRIES) continue;
+          if (attempt < maxRetries) continue;
           throw lastError;
         }
 

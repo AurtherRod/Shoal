@@ -1,8 +1,21 @@
 import { create } from 'zustand';
 import { apiClient } from '@/lib/apiClient';
-import { API } from '@/lib/constants';
+import { API, CONFIG } from '@/lib/constants';
 import { useNotificationStore } from './notificationStore';
 import type { WorkspaceResponse, AppInstance, DeployResponse, LogResponse, HealthResponse } from '@/types/api';
+
+/** Readiness stages reported by GET /api/workspaces/:wsId/apps/:appId/ready */
+export type AppReadyStage = 'starting' | 'routing' | 'ready' | 'error';
+
+export interface AppReadyResponse {
+  app_id: string;
+  app_name: string;
+  stage: AppReadyStage;
+  ready: boolean;
+  container_running: boolean;
+  http_status: number | null;
+  url: string | null;
+}
 
 interface WorkspaceState {
   workspace: WorkspaceResponse | null;
@@ -12,7 +25,11 @@ interface WorkspaceState {
   error: string | null;
   fetchWorkspace: () => Promise<void>;
   createWorkspace: (slug: string) => Promise<void>;
-  deployApp: (appName: string) => Promise<void>;
+  deployApp: (appName: string) => Promise<AppInstance | undefined>;
+  waitForAppReady: (
+    appId: string,
+    onStage?: (stage: AppReadyStage) => void,
+  ) => Promise<boolean>;
   stopApp: (appId: string) => Promise<void>;
   restartApp: (appId: string) => Promise<void>;
   uninstallApp: (appId: string) => Promise<void>;
@@ -56,12 +73,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   deployApp: async (appName) => {
     const { workspace } = get();
-    if (!workspace) return;
+    if (!workspace) return undefined;
     set({ isLoading: true });
     try {
-      const response = await apiClient.post<DeployResponse>(API.APPS(workspace.id), {
-        app_name: appName,
-      });
+      // Deployment pulls an image and boots a container, which can take several
+      // minutes. The default 30s timeout + auto-retry would abort mid-deploy and
+      // re-POST, starting a second deployment — so override both here.
+      const response = await apiClient.post<DeployResponse>(
+        API.APPS(workspace.id),
+        { app_name: appName },
+        undefined,
+        { timeoutMs: CONFIG.DEPLOY_TIMEOUT_MS, retry: false },
+      );
       const newApp: AppInstance = {
         id: response.id,
         workspace_id: workspace.id,
@@ -73,14 +96,43 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         updated_at: new Date().toISOString(),
       };
       set((state) => ({ apps: [...state.apps, newApp], isLoading: false }));
-      useNotificationStore.getState().addToast({
-        type: 'success',
-        message: `${appName} deployed at ${response.subdomain_url}`,
-      });
+      // Success is announced by the progress view once routing is actually live,
+      // so no toast here — the URL is not usable the instant this resolves.
+      return newApp;
     } catch (err) {
       set({ isLoading: false });
       throw err;
     }
+  },
+
+  waitForAppReady: async (appId, onStage) => {
+    const { workspace } = get();
+    if (!workspace) return false;
+
+    const deadline = Date.now() + CONFIG.DEPLOY_READY_MAX_WAIT_MS;
+    while (Date.now() < deadline) {
+      try {
+        const res = await apiClient.get<AppReadyResponse>(
+          API.APP_READY(workspace.id, appId),
+          undefined,
+          { timeoutMs: 20_000, retry: false },
+        );
+        onStage?.(res.stage);
+        if (res.ready) {
+          set((state) => ({
+            apps: state.apps.map((a) =>
+              a.id === appId ? { ...a, status: 'running' as const } : a,
+            ),
+          }));
+          return true;
+        }
+        if (res.stage === 'error') return false;
+      } catch {
+        // Transient probe failure — keep waiting rather than failing the deploy.
+      }
+      await new Promise((r) => setTimeout(r, CONFIG.DEPLOY_READY_POLL_INTERVAL_MS));
+    }
+    return false;
   },
 
   // Optimistic stop with rollback

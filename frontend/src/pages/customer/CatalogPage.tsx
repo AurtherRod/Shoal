@@ -4,6 +4,7 @@ import { API } from "@/lib/constants";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { DeployConfirmDialog } from "@/components/workspace/DeployConfirmDialog";
+import type { DeployStage } from "@/components/workspace/DeploymentProgress";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { ErrorState } from "@/components/feedback/ErrorState";
@@ -19,11 +20,18 @@ export default function CatalogPage() {
   const [selectedApp, setSelectedApp] = useState<CatalogEntry | null>(null);
   const [expandedApp, setExpandedApp] = useState<string | null>(null);
   const [isDeploying, setIsDeploying] = useState(false);
+  const [deployStage, setDeployStage] = useState<DeployStage | undefined>(
+    undefined,
+  );
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [deployUrl, setDeployUrl] = useState<string | null>(null);
+  const [deployError, setDeployError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("all");
 
   const workspace = useWorkspaceStore((s) => s.workspace);
   const deployApp = useWorkspaceStore((s) => s.deployApp);
+  const waitForAppReady = useWorkspaceStore((s) => s.waitForAppReady);
   const fetchWorkspace = useWorkspaceStore((s) => s.fetchWorkspace);
   const addToast = useNotificationStore((s) => s.addToast);
 
@@ -47,11 +55,49 @@ export default function CatalogPage() {
 
   const handleDeployConfirm = useCallback(async () => {
     if (!selectedApp || !workspace) return;
+    const appName = selectedApp.app_name;
     setIsDeploying(true);
+    setDeployError(null);
+    setDeployUrl(null);
+    setDeployStage("pulling");
+
+    // Drive the elapsed counter so the view never looks frozen.
+    const startedAt = Date.now();
+    setElapsedMs(0);
+    const ticker = window.setInterval(
+      () => setElapsedMs(Date.now() - startedAt),
+      1000,
+    );
+
     try {
-      await deployApp(selectedApp.app_name);
-      setSelectedApp(null);
+      const instance = await deployApp(appName);
+      if (!instance) throw new Error("Deployment did not return an instance");
+
+      setDeployUrl(instance.subdomain_url ?? null);
+      // Container exists now, but the public hostname is not routable yet.
+      setDeployStage("routing");
+
+      const ready = await waitForAppReady(instance.id, (stage) => {
+        if (stage === "ready") setDeployStage("ready");
+        else if (stage === "routing") setDeployStage("routing");
+        else if (stage === "starting") setDeployStage("starting");
+      });
+
       await fetchWorkspace();
+
+      if (ready) {
+        setDeployStage("ready");
+        addToast({ type: "success", message: `${appName} is live` });
+      } else {
+        // Container is up but routing hasn't settled within our window. This is
+        // recoverable — surface it as a notice, not a failure.
+        setSelectedApp(null);
+        setDeployStage(undefined);
+        addToast({
+          type: "info",
+          message: `${appName} is starting. Its URL may take another minute.`,
+        });
+      }
     } catch (err) {
       if (err instanceof ApiClientError) {
         if (err.status === 422) {
@@ -81,10 +127,29 @@ export default function CatalogPage() {
         });
       }
       setSelectedApp(null);
+      setDeployStage(undefined);
     } finally {
+      window.clearInterval(ticker);
       setIsDeploying(false);
     }
-  }, [selectedApp, workspace, deployApp, fetchWorkspace, addToast]);
+  }, [
+    selectedApp,
+    workspace,
+    deployApp,
+    waitForAppReady,
+    fetchWorkspace,
+    addToast,
+  ]);
+
+  const closeDeployDialog = useCallback(() => {
+    // Block dismissal mid-flight so the user can't lose the progress view.
+    if (isDeploying) return;
+    setSelectedApp(null);
+    setDeployStage(undefined);
+    setDeployError(null);
+    setDeployUrl(null);
+    setElapsedMs(0);
+  }, [isDeploying]);
 
   if (isLoading)
     return (
@@ -244,10 +309,12 @@ export default function CatalogPage() {
         appName={selectedApp?.app_name ?? ""}
         memoryMb={selectedApp?.memory_mb ?? 0}
         onConfirm={handleDeployConfirm}
-        onCancel={() => {
-          if (!isDeploying) setSelectedApp(null);
-        }}
+        onCancel={closeDeployDialog}
         isDeploying={isDeploying}
+        stage={deployStage}
+        elapsedMs={elapsedMs}
+        url={deployUrl}
+        errorMessage={deployError}
       />
     </div>
   );

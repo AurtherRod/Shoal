@@ -28,6 +28,7 @@ export const API = {
   APP_STOP: (wsId: string, appId: string) => `/api/workspaces/${wsId}/apps/${appId}/stop`,
   APP_RESTART: (wsId: string, appId: string) => `/api/workspaces/${wsId}/apps/${appId}/restart`,
   APP_LOGS: (wsId: string, appId: string) => `/api/workspaces/${wsId}/apps/${appId}/logs`,
+  APP_READY: (wsId: string, appId: string) => `/api/workspaces/${wsId}/apps/${appId}/ready`,
   APP_METRICS: (wsId: string, appId: string) => `/api/workspaces/${wsId}/apps/${appId}/metrics`,
   AGENT_PROMPT: (wsId: string) => `/api/workspaces/${wsId}/agent/prompt`,
   CONVERSATIONS: (wsId: string) => `/api/workspaces/${wsId}/conversations`,
@@ -52,4 +53,16 @@ export const CONFIG = {
   HEALTH_POLL_INTERVAL_MS: 30_000,
   AGENT_TIMEOUT_MS: 60_000,
   THEME_STORAGE_KEY: 'shoalai-theme',
+
+  // --- Deployment progress ---
+  // The backend deploy call pulls the image and starts the container, which can
+  // legitimately take minutes. It must outlast the server-side budget (5 min).
+  DEPLOY_TIMEOUT_MS: 360_000,
+  // After the container starts, Traefik still needs to pick up its labels and
+  // serve the hostname. We keep the user informed until the URL truly responds.
+  DEPLOY_READY_POLL_INTERVAL_MS: 5_000,
+  DEPLOY_READY_MAX_WAIT_MS: 180_000,
+  // Keep the progress view up briefly even on a fast path so the stages are
+  // readable rather than flashing past.
+  DEPLOY_MIN_VISIBLE_MS: 4_000,
 } as const;

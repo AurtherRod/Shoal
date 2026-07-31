@@ -144,6 +144,10 @@ dist
 .env
 .env.*
 !.env.example
+# Vite build-time config is NOT secret: every VITE_* value is compiled into the
+# public client bundle. It must be tracked — if it goes missing the frontend
+# builds with an empty API base URL and silently breaks in production.
+!frontend/.env.production
 
 # Local scratch/notes files that have historically held provisioning secrets.
 text.md

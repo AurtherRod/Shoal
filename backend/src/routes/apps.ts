@@ -365,6 +365,117 @@ router.get('/:appId/logs', async (req: Request, res: Response, next: NextFunctio
 });
 
 /**
+ * GET /api/workspaces/:wsId/apps/:appId/ready
+ * Reports whether a freshly deployed app is actually serving traffic yet.
+ *
+ * After `docker run` returns, the container still needs to boot and Traefik
+ * needs to discover its labels and (on first use of a hostname) complete the
+ * TLS handshake path. That gap is typically 1-2 minutes, during which the
+ * public URL is not usable. This endpoint lets the UI report real progress
+ * instead of guessing.
+ *
+ * Stages: "starting" -> "routing" -> "ready" (or "error")
+ */
+router.get('/:appId/ready', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      throw new ValidationError('Authentication required');
+    }
+
+    const { wsId, appId } = req.params;
+    if (!wsId || !appId) {
+      throw new ValidationError('Workspace and App ID are required');
+    }
+
+    await getWorkspaceById(wsId, userId);
+
+    const result = await dbQuery(
+      `SELECT id, app_name, status, subdomain_url FROM app_instances
+       WHERE id = $1 AND workspace_id = $2`,
+      [appId, wsId],
+    );
+
+    if (result.rows.length === 0) {
+      throw new NotFoundError('App instance not found');
+    }
+
+    const instance = result.rows[0];
+    const url: string | null = instance.subdomain_url;
+
+    // Determine whether the container itself is up on the workspace server.
+    let containerRunning = false;
+    try {
+      const serverResult = await dbQuery(
+        'SELECT ipv4_address FROM hetzner_servers WHERE workspace_id = $1',
+        [wsId],
+      );
+      const serverIp = serverResult.rows[0]?.ipv4_address;
+      if (serverIp) {
+        const wsResult = await dbQuery('SELECT slug FROM workspaces WHERE id = $1', [wsId]);
+        const slug = wsResult.rows[0]?.slug || '';
+        const containerName = `${instance.app_name}-${slug}`;
+        const { defaultSshExecutor } = await import('../services/bootstrapService');
+        const output = await defaultSshExecutor(
+          serverIp,
+          env.HETZNER_SSH_KEY_NAME,
+          `docker inspect ${containerName} --format '{{.State.Status}}' 2>/dev/null || echo missing`,
+          12000,
+        );
+        containerRunning = (output.stdout || '').trim() === 'running';
+      }
+    } catch {
+      // SSH unavailable — fall back to the HTTP probe alone.
+    }
+
+    // Probe the public URL. Any HTTP response (even 401/404) proves routing works.
+    let httpStatus: number | null = null;
+    if (url) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        try {
+          const probe = await fetch(url, {
+            method: 'GET',
+            redirect: 'manual',
+            signal: controller.signal,
+          });
+          httpStatus = probe.status;
+        } finally {
+          clearTimeout(timer);
+        }
+      } catch {
+        httpStatus = null; // Not routable yet.
+      }
+    }
+
+    const routable = httpStatus !== null && httpStatus < 500;
+    let stage: 'starting' | 'routing' | 'ready' | 'error';
+    if (routable) {
+      stage = 'ready';
+    } else if (containerRunning) {
+      stage = 'routing';
+    } else if (instance.status === 'error') {
+      stage = 'error';
+    } else {
+      stage = 'starting';
+    }
+
+    res.json({
+      app_id: instance.id,
+      app_name: instance.app_name,
+      stage,
+      ready: stage === 'ready',
+      container_running: containerRunning,
+      http_status: httpStatus,
+      url,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * GET /api/workspaces/:wsId/apps/:appId/metrics
  * Get usage metrics (CPU, memory, network) for an app over time.
  * Query param: hours (default 24, max 168)

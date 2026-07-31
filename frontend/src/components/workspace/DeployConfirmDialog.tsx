@@ -1,4 +1,5 @@
 import { ConfirmDialog } from "../dialogs/ConfirmDialog";
+import { DeploymentProgress, type DeployStage } from "./DeploymentProgress";
 
 export interface DeployConfirmDialogProps {
   open: boolean;
@@ -7,6 +8,11 @@ export interface DeployConfirmDialogProps {
   onConfirm: () => void;
   onCancel: () => void;
   isDeploying: boolean;
+  /** Live stage while deploying; omit to show the pre-deploy confirmation. */
+  stage?: DeployStage;
+  elapsedMs?: number;
+  url?: string | null;
+  errorMessage?: string | null;
 }
 
 export function DeployConfirmDialog({
@@ -16,58 +22,44 @@ export function DeployConfirmDialog({
   onConfirm,
   onCancel,
   isDeploying,
+  stage,
+  elapsedMs = 0,
+  url,
+  errorMessage,
 }: DeployConfirmDialogProps) {
-  const message = isDeploying ? (
-    <div className="space-y-3">
+  const inProgress = isDeploying || (stage !== undefined && stage !== "ready");
+  const finished = stage === "ready";
+
+  const message =
+    stage !== undefined ? (
+      <DeploymentProgress
+        appName={appName}
+        stage={stage}
+        elapsedMs={elapsedMs}
+        url={url}
+        errorMessage={errorMessage}
+      />
+    ) : (
       <p>
-        Deploying{" "}
+        This will deploy{" "}
         <span className="font-medium text-content-primary">{appName}</span> to
-        your workspace...
+        your workspace. It requires{" "}
+        <span className="font-medium text-content-primary">{memoryMb} MB</span>{" "}
+        of memory. Setup takes 2–3 minutes.
       </p>
-      <div className="flex items-center gap-2 text-content-muted">
-        <svg
-          className="animate-spin h-4 w-4"
-          xmlns="http://www.w3.org/2000/svg"
-          fill="none"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-        >
-          <circle
-            className="opacity-25"
-            cx="12"
-            cy="12"
-            r="10"
-            stroke="currentColor"
-            strokeWidth="4"
-          />
-          <path
-            className="opacity-75"
-            fill="currentColor"
-            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-          />
-        </svg>
-        <span className="text-sm">This may take up to 2 minutes</span>
-      </div>
-    </div>
-  ) : (
-    <p>
-      This will deploy{" "}
-      <span className="font-medium text-content-primary">{appName}</span> to
-      your workspace. It requires{" "}
-      <span className="font-medium text-content-primary">{memoryMb} MB</span> of
-      memory.
-    </p>
-  );
+    );
 
   return (
     <ConfirmDialog
       open={open}
-      title={`Deploy ${appName}`}
+      title={finished ? `${appName} is ready` : `Deploy ${appName}`}
       message={message}
-      confirmLabel={isDeploying ? "Deploying..." : "Deploy"}
+      // Once deploying, the primary action becomes a no-op until it finishes,
+      // so the user can't double-submit or close into a half-built state.
+      confirmLabel={finished ? "Done" : inProgress ? "Deploying…" : "Deploy"}
       variant="info"
-      loading={isDeploying}
-      onConfirm={onConfirm}
+      loading={inProgress}
+      onConfirm={finished ? onCancel : onConfirm}
       onCancel={onCancel}
     />
   );
