@@ -291,8 +291,45 @@ router.get('/:appId/logs', async (req: Request, res: Response, next: NextFunctio
 
     const appInstance = result.rows[0];
 
+    // For SSH-deployed apps (no swarm_service_id), fetch logs via SSH
     if (!appInstance.swarm_service_id) {
-      throw new NotFoundError('App instance has no associated service');
+      const serverResult = await dbQuery(
+        'SELECT ipv4_address FROM hetzner_servers WHERE workspace_id = $1',
+        [wsId],
+      );
+
+      if (serverResult.rows.length > 0 && serverResult.rows[0].ipv4_address) {
+        const serverIp = serverResult.rows[0].ipv4_address;
+        const wsResult = await dbQuery('SELECT slug FROM workspaces WHERE id = $1', [wsId]);
+        const slug = wsResult.rows[0]?.slug || '';
+        const appName = (await dbQuery('SELECT app_name FROM app_instances WHERE id = $1', [appId])).rows[0]?.app_name || '';
+        const containerName = `${appName}-${slug}`;
+
+        try {
+          const { defaultSshExecutor } = await import('../services/bootstrapService');
+          const output = await defaultSshExecutor(
+            serverIp,
+            env.HETZNER_SSH_KEY_NAME,
+            `docker logs --tail 200 ${containerName} 2>&1`,
+            15000,
+          );
+          const logStr = typeof output === 'string' ? output : (output as { stdout?: string })?.stdout || '';
+          res.json({ app_id: appInstance.id, stdout: logStr, stderr: '' });
+          return;
+        } catch (sshErr: unknown) {
+          const errOutput = (sshErr && typeof sshErr === 'object' && 'stdout' in sshErr)
+            ? String((sshErr as { stdout?: string }).stdout || '').trim()
+            : '';
+          const message = errOutput.includes('No such container')
+            ? 'Container is not running. Try restarting the app.'
+            : `Unable to fetch logs: ${errOutput || 'SSH connection failed'}`;
+          res.json({ app_id: appInstance.id, stdout: '', stderr: message });
+          return;
+        }
+      }
+
+      res.json({ app_id: appInstance.id, stdout: '', stderr: 'No server linked.' });
+      return;
     }
 
     // Fetch logs

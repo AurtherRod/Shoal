@@ -67,7 +67,7 @@ export function defaultSshExecutor(
  * Generates the bootstrap script that installs Docker, Docker Compose,
  * Traefik, creates directories, and verifies the setup.
  */
-export function generateBootstrapScript(acmeEmail: string): string {
+export function generateBootstrapScript(acmeEmail: string, cfToken: string): string {
   return `#!/bin/bash
 set -e
 
@@ -114,12 +114,15 @@ certificatesResolvers:
     acme:
       email: ${acmeEmail}
       storage: /opt/shoal/traefik/acme.json
-      httpChallenge:
-        entryPoint: web
+      dnsChallenge:
+        provider: cloudflare
+        resolvers:
+          - "1.1.1.1:53"
+          - "8.8.8.8:53"
 EOF
 
 # Create Traefik docker-compose
-cat > /opt/shoal/traefik/docker-compose.yml << 'EOF'
+cat > /opt/shoal/traefik/docker-compose.yml << EOF
 version: "3.8"
 services:
   traefik:
@@ -129,6 +132,8 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    environment:
+      - CF_DNS_API_TOKEN=${cfToken}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /opt/shoal/traefik/traefik.yml:/etc/traefik/traefik.yml:ro
@@ -199,7 +204,8 @@ export class BootstrapService {
   async bootstrapServer(ipv4Address: string, sshKeyName: string): Promise<BootstrapResult> {
     const startTime = Date.now();
     const acmeEmail = env.ACME_EMAIL;
-    const bootstrapScript = generateBootstrapScript(acmeEmail);
+    const cfToken = env.CF_DNS_API_TOKEN;
+    const bootstrapScript = generateBootstrapScript(acmeEmail, cfToken);
 
     // Step 1: Establish SSH connection with retries
     let connected = false;

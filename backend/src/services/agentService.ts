@@ -197,7 +197,44 @@ export async function callLLM(context: LLMContext): Promise<{ response: string; 
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new AppError('ORCHESTRATOR_ERROR', `LLM provider error: ${response.status} ${errorText}`);
+
+    // Log the full provider response server-side for diagnosis, but do not
+    // return raw provider payloads to the client.
+    console.error(
+      `[agentService] LLM provider request failed: ${response.status} ${errorText}`,
+    );
+
+    // Auth/quota failures are configuration problems, not user errors.
+    // Surface an actionable message instead of a raw provider error.
+    if (response.status === 401 || response.status === 403) {
+      throw new AppError(
+        'ORCHESTRATOR_ERROR',
+        'The AI assistant is not available because its provider credentials are invalid or expired. Please contact your administrator at contact@shoalai.cloud.',
+        { reason: 'llm_auth_failed', providerStatus: response.status },
+      );
+    }
+
+    if (response.status === 402) {
+      throw new AppError(
+        'ORCHESTRATOR_ERROR',
+        'The AI assistant is temporarily unavailable because the provider account has insufficient credit. Please contact your administrator at contact@shoalai.cloud.',
+        { reason: 'llm_insufficient_credit', providerStatus: response.status },
+      );
+    }
+
+    if (response.status === 429) {
+      throw new AppError(
+        'ORCHESTRATOR_ERROR',
+        'The AI assistant is busy right now due to rate limiting. Please try again in a moment.',
+        { reason: 'llm_rate_limited', providerStatus: response.status },
+      );
+    }
+
+    throw new AppError(
+      'ORCHESTRATOR_ERROR',
+      'The AI assistant is temporarily unavailable. Please try again shortly.',
+      { reason: 'llm_request_failed', providerStatus: response.status },
+    );
   }
 
   const data = (await response.json()) as {

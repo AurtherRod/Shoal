@@ -3,85 +3,124 @@
 @tailwind utilities;
 
 /*
- * Design Tokens - CSS Custom Properties
- * Warm cream/earth theme matching shoalai.cloud
+ * Design Tokens — mirrors the shoalai.cloud landing page.
+ *
+ * Values are stored as bare oklch components ("L% C H") and wrapped by
+ * Tailwind as oklch(var(--token) / <alpha-value>), matching the landing
+ * page implementation so both surfaces share one source of truth.
+ *
+ * Brand hue ~311-314 (violet), taken from the Shoal logo (#722d8a).
  */
 
 :root {
-  /* Backgrounds - warm cream */
-  --color-bg-primary: 253 249 240;
-  --color-bg-secondary: 247 242 230;
+  /* Backgrounds */
+  --color-bg-primary: 97.3% 0.006 308;
+  --color-bg-secondary: 93.1% 0.023 311;
 
-  /* Surfaces - white cards */
-  --color-surface: 255 255 255;
-  --color-surface-elevated: 253 249 240;
+  /* Surfaces */
+  --color-surface: 99.2% 0.004 308;
+  --color-surface-elevated: 96% 0.01 311;
+  --color-sidebar: 95.5% 0.012 311;
 
-  /* Content - dark brown/charcoal */
-  --color-content-primary: 41 30 10;
-  --color-content-secondary: 92 75 45;
-  --color-content-muted: 156 142 116;
+  /* Content */
+  --color-content-primary: 14.5% 0.002 286;
+  --color-content-secondary: 42% 0.03 314;
+  --color-content-muted: 52% 0.025 314;
+  --color-content-disabled: 65% 0.02 314;
 
-  /* Borders - warm beige */
-  --color-border: 230 222 205;
-  --color-border-focus: 161 117 28;
+  /* Borders */
+  --color-border: 90% 0.018 311;
+  --color-border-focus: 47.8% 0.158 314;
 
-  /* Accent - amber/gold-brown */
-  --color-accent: 161 117 28;
-  --color-accent-hover: 130 94 18;
+  /* Brand accent (violet) */
+  --color-accent: 47.8% 0.158 314;
+  --color-accent-hover: 51.8% 0.158 314;
+  --color-accent-pressed: 39.8% 0.158 314;
+  --color-accent-foreground: 99% 0.004 308;
+  --color-accent-subtle: 93.1% 0.023 311;
 
   /* Status colors */
-  --color-status-success: 34 150 70;
-  --color-status-warning: 200 150 20;
-  --color-status-error: 200 60 50;
-  --color-status-info: 50 120 190;
+  --color-status-success: 58% 0.18 162;
+  --color-status-warning: 74% 0.16 72;
+  --color-status-error: 53% 0.22 22;
+  --color-status-info: 55% 0.16 250;
+
+  /* Ink — deep brand violet for headings */
+  --color-ink: 25.5% 0.09 313;
 
   /* Glass-morphism tokens */
-  --glass-bg: rgba(255, 255, 255, 0.8);
+  --glass-bg: oklch(99.2% 0.004 308 / 0.78);
   --glass-blur: 12px;
-  --glass-border: rgba(230, 222, 205, 0.6);
+  --glass-border: oklch(90% 0.018 311 / 0.6);
+
+  /* Elevation */
+  --elevation-shadow: 14.5% 0.002 286;
+  --elevation-blur: 0.08;
 }
 
 .dark {
-  /* Backgrounds - deep warm dark */
-  --color-bg-primary: 20 17 12;
-  --color-bg-secondary: 12 10 7;
+  /* Backgrounds — deep violet */
+  --color-bg-primary: 16% 0.025 314;
+  --color-bg-secondary: 12% 0.02 314;
 
-  /* Surfaces - dark warm cards */
-  --color-surface: 32 28 20;
-  --color-surface-elevated: 45 40 30;
+  /* Surfaces */
+  --color-surface: 22% 0.03 314;
+  --color-surface-elevated: 26% 0.035 314;
+  --color-sidebar: 19% 0.028 314;
 
-  /* Content - warm light */
-  --color-content-primary: 250 245 235;
-  --color-content-secondary: 200 190 170;
-  --color-content-muted: 130 120 100;
+  /* Content */
+  --color-content-primary: 96% 0.01 308;
+  --color-content-secondary: 78% 0.022 314;
+  --color-content-muted: 66% 0.022 314;
+  --color-content-disabled: 52% 0.02 314;
 
-  /* Borders - subtle warm dark */
-  --color-border: 50 45 35;
-  --color-border-focus: 200 155 50;
+  /* Borders */
+  --color-border: 30% 0.04 314;
+  --color-border-focus: 66% 0.17 314;
 
-  /* Accent - gold */
-  --color-accent: 200 155 50;
-  --color-accent-hover: 225 180 70;
+  /* Brand accent — brighter for dark surfaces */
+  --color-accent: 62% 0.17 314;
+  --color-accent-hover: 68% 0.17 314;
+  --color-accent-pressed: 55% 0.17 314;
+  --color-accent-foreground: 14.5% 0.002 286;
+  --color-accent-subtle: 30% 0.06 314;
 
   /* Status colors */
-  --color-status-success: 74 222 128;
-  --color-status-warning: 250 204 21;
-  --color-status-error: 248 113 113;
-  --color-status-info: 96 165 250;
+  --color-status-success: 70% 0.16 162;
+  --color-status-warning: 80% 0.15 72;
+  --color-status-error: 66% 0.2 22;
+  --color-status-info: 68% 0.14 250;
 
-  /* Glass-morphism tokens - dark mode */
-  --glass-bg: rgba(20, 17, 12, 0.8);
+  /* Ink */
+  --color-ink: 96% 0.01 308;
+
+  /* Glass-morphism tokens */
+  --glass-bg: oklch(22% 0.03 314 / 0.78);
   --glass-blur: 12px;
-  --glass-border: rgba(50, 45, 35, 0.6);
+  --glass-border: oklch(30% 0.04 314 / 0.6);
+
+  /* Elevation */
+  --elevation-shadow: 0% 0 0;
+  --elevation-blur: 0.3;
 }
 
 @layer base {
   body {
     @apply bg-bg-primary text-content-primary antialiased;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family:
+      'Figtree', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04';
     transition:
       background-color 0.2s ease,
       color 0.2s ease;
+  }
+
+  /* Display headings use the same family with tighter tracking,
+     matching the landing page treatment. */
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
   }
 }
 
@@ -110,16 +149,25 @@
   .gradient-accent {
     background: linear-gradient(
       135deg,
-      rgb(var(--color-accent)) 0%,
-      rgb(var(--color-accent-hover)) 100%
+      oklch(var(--color-accent)) 0%,
+      oklch(var(--color-accent-pressed)) 100%
     );
   }
 
   .gradient-accent-hover {
     background: linear-gradient(
       135deg,
-      rgb(var(--color-accent-hover)) 0%,
-      rgb(var(--color-accent)) 100%
+      oklch(var(--color-accent-hover)) 0%,
+      oklch(var(--color-accent)) 100%
+    );
+  }
+
+  /* Soft brand wash used behind hero/empty states on the landing page */
+  .gradient-surface {
+    background: linear-gradient(
+      180deg,
+      oklch(var(--color-bg-primary)) 0%,
+      oklch(var(--color-bg-secondary)) 100%
     );
   }
 }

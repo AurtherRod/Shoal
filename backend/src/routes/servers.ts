@@ -149,6 +149,15 @@ export async function approveUser(userId: string, serverTypeOverride?: string): 
   if (existingWs.rows.length > 0) {
     workspaceId = existingWs.rows[0].id;
   } else {
+    // Check if slug is already taken by another user
+    const slugCheck = await query('SELECT id FROM workspaces WHERE slug = $1', [slug]);
+    if (slugCheck.rows.length > 0) {
+      throw new ValidationError('Workspace slug already taken. A workspace with this name already exists.', {
+        userId,
+        slug,
+      });
+    }
+
     // Create workspace — if this fails, don't proceed with provisioning (Req 8.7)
     try {
       const wsResult = await query(

@@ -202,9 +202,9 @@ function NavItemLink({ item }: { item: NavItem }) {
       to={item.path}
       end={item.path === ROUTES.ADMIN}
       className={({ isActive }) =>
-        `flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
+        `flex items-center gap-3 px-3 py-2 rounded-xl text-sm transition-colors ${
           isActive
-            ? "bg-accent/10 text-accent font-medium"
+            ? "bg-accent/10 text-accent font-semibold"
             : "text-content-secondary hover:text-content-primary hover:bg-bg-secondary"
         }`
       }
@@ -240,7 +240,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       <aside
         className={`
           fixed top-0 left-0 z-50 h-full w-64
-          bg-surface border-r border-border
+          bg-sidebar border-r border-border
           flex flex-col
           transition-transform duration-300 ease-in-out
           md:translate-x-0 md:z-30
@@ -248,11 +248,11 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         `}
       >
         {/* Logo */}
-        <div className="flex items-center justify-center h-14 border-b border-border">
+        <div className="flex items-center justify-center h-16 px-4 border-b border-border">
           <img
             src="/shoal-logo.png"
             alt="Shoal"
-            className="h-10 object-contain"
+            className="h-8 w-auto object-contain"
           />
         </div>
 

@@ -141,11 +141,15 @@ export async function uninstallApp(
         const workspaceSlug = wsResult.rows[0]?.slug || 'workspace';
         const containerName = sanitizeForShell(`${app_name}-${workspaceSlug}`);
 
-        // Remove the container via SSH (best-effort)
+        // Remove the primary container and any app-specific companion container.
+        // Ghost deployments include a MySQL container named `<app>-<workspace>-db`.
         try {
-          await defaultSshExecutor(serverIp, env.HETZNER_SSH_KEY_NAME, `docker rm -f ${containerName}`, 15000);
+          const removeCommand = [containerName, `${containerName}-db`]
+            .map((name) => `docker rm -f ${name} >/dev/null 2>&1 || true`)
+            .join('; ');
+          await defaultSshExecutor(serverIp, env.HETZNER_SSH_KEY_NAME, removeCommand, 15000);
         } catch {
-          // Container may already be gone — that's fine
+          // Containers may already be gone — that's fine
         }
       }
     } catch {

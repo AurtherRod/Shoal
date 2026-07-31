@@ -99,7 +99,7 @@ export default function LoginPage() {
           <img
             src="/shoal-logo.png"
             alt="Shoal"
-            className="h-12 object-contain mb-3"
+            className="h-10 w-auto object-contain mb-4"
           />
           <p className="text-content-secondary">Sign in to your account</p>
         </div>
