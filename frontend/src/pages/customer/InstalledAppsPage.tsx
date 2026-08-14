@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, Plus, Package } from "lucide-react";
 import { PillButton } from "@/components/ui/PillButton";
@@ -7,8 +7,9 @@ import { ConfirmDialog } from "@/components/dialogs/ConfirmDialog";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { computeFilterCounts, filterAppsByName } from "@/lib/utils";
-import { ROUTES } from "@/lib/constants";
-import type { AppInstance } from "@/types/api";
+import { ROUTES, API } from "@/lib/constants";
+import { apiClient } from "@/lib/apiClient";
+import type { AppInstance, CatalogEntry, CatalogResponse } from "@/types/api";
 
 type FilterTier = "all" | "lite" | "medium" | "ai-studio";
 
@@ -45,6 +46,27 @@ export default function InstalledAppsPage() {
   const [activeFilter, setActiveFilter] = useState<FilterTier>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<AppInstance | null>(null);
+  const [catalogMap, setCatalogMap] = useState<Record<string, CatalogEntry>>(
+    {},
+  );
+
+  // Fetch catalog to enrich app cards with descriptions/categories
+  const fetchCatalog = useCallback(async () => {
+    try {
+      const response = await apiClient.get<CatalogResponse>(API.CATALOG);
+      const map: Record<string, CatalogEntry> = {};
+      for (const entry of response.apps) {
+        map[entry.app_name] = entry;
+      }
+      setCatalogMap(map);
+    } catch {
+      // Non-critical — cards will just show without descriptions
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchCatalog();
+  }, [fetchCatalog]);
 
   // Derive app instances with tier info
   const appInstances = useMemo(
@@ -267,25 +289,28 @@ export default function InstalledAppsPage() {
 
               {/* 2-column grid */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {tierApps.map((app) => (
-                  <AppCard
-                    key={app.id}
-                    app={{
-                      name: app.app_name,
-                      icon: "",
-                      description: "",
-                      category: "",
-                      tier: app.tier,
-                      subdomainUrl: app.subdomain_url,
-                    }}
-                    status={mapStatus(app.status)}
-                    onOpen={() => handleOpen(app)}
-                    onRetry={() => handleRetry(app)}
-                    onDelete={() => handleDelete(app)}
-                    onSettings={() => {}}
-                    onPin={() => {}}
-                  />
-                ))}
+                {tierApps.map((app) => {
+                  const catalogEntry = catalogMap[app.app_name];
+                  return (
+                    <AppCard
+                      key={app.id}
+                      app={{
+                        name: app.app_name,
+                        icon: catalogEntry?.logo_url || "",
+                        description: catalogEntry?.description || "",
+                        category: catalogEntry?.category || "",
+                        tier: app.tier,
+                        subdomainUrl: app.subdomain_url,
+                      }}
+                      status={mapStatus(app.status)}
+                      onOpen={() => handleOpen(app)}
+                      onRetry={() => handleRetry(app)}
+                      onDelete={() => handleDelete(app)}
+                      onSettings={() => {}}
+                      onPin={() => {}}
+                    />
+                  );
+                })}
               </div>
             </section>
           );

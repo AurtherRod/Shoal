@@ -10,6 +10,7 @@ import { deriveBreadcrumbs, getAvatarInitial } from "@/lib/utils";
 import { useCreditStore } from "@/stores/creditStore";
 import { useAuthStore } from "@/stores/authStore";
 import { useNotificationStore } from "@/stores/notificationStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 interface TopBarProps {
   onMenuToggle: () => void;
@@ -24,13 +25,17 @@ export function TopBar({ onMenuToggle }: TopBarProps) {
   const { balance, isLoading, fetchCredits } = useCreditStore();
   const { user } = useAuthStore();
   const { toasts } = useNotificationStore();
+  const workspaceApps = useWorkspaceStore((s) => s.apps);
+  const health = useWorkspaceStore((s) => s.health);
+  const fetchHealth = useWorkspaceStore((s) => s.fetchHealth);
 
   const [activePopover, setActivePopover] = useState<ActivePopover>(null);
 
-  // Fetch credits on mount
+  // Fetch credits and health on mount
   useEffect(() => {
     fetchCredits();
-  }, [fetchCredits]);
+    fetchHealth();
+  }, [fetchCredits, fetchHealth]);
 
   function togglePopover(popover: ActivePopover) {
     setActivePopover((current) => (current === popover ? null : popover));
@@ -114,12 +119,35 @@ export function TopBar({ onMenuToggle }: TopBarProps) {
           <MemoryPoolPopover
             isOpen={activePopover === "memory"}
             onClose={() => setActivePopover(null)}
-            ramUsedGb={4.2}
-            ramTotalGb={16}
+            ramUsedGb={
+              health?.memory
+                ? health.memory.total_allocated_to_apps_mb / 1024
+                : 0
+            }
+            ramTotalGb={
+              health?.memory
+                ? (health.memory.total_allocated_to_apps_mb +
+                    health.memory.available_capacity_mb) /
+                  1024
+                : 16
+            }
             slots={{
-              lite: { used: 3, max: "∞" },
-              medium: { used: 2, max: 32 },
-              aiStudio: { used: 1, max: 16 },
+              lite: {
+                used: workspaceApps.filter((a) => a.memory_limit_mb <= 512)
+                  .length,
+                max: "∞",
+              },
+              medium: {
+                used: workspaceApps.filter(
+                  (a) => a.memory_limit_mb > 512 && a.memory_limit_mb <= 2048,
+                ).length,
+                max: 32,
+              },
+              aiStudio: {
+                used: workspaceApps.filter((a) => a.memory_limit_mb > 2048)
+                  .length,
+                max: 16,
+              },
             }}
           />
         </div>
