@@ -44,6 +44,9 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { apps } = useWorkspaceStore();
 
   const installedCount = apps.length;
+  const liteCount = apps.filter(
+    (a) => a.memory_limit_mb && a.memory_limit_mb <= 512,
+  ).length;
   const mediumCount = apps.filter(
     (a) => a.memory_limit_mb && a.memory_limit_mb > 512,
   ).length;
@@ -115,6 +118,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       label: "Lite apps",
       path: ROUTES.LITE_CATALOG,
       icon: <Box size={20} />,
+      badge: liteCount > 0 ? { type: "count", value: liteCount } : undefined,
     },
     {
       label: "Medium apps",
