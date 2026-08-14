@@ -150,7 +150,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         {/* Branding */}
         <div className="flex items-center gap-2 px-5 pt-6 pb-4">
           <span className="text-white font-semibold text-lg tracking-tight">
-            SHOAL.AI
+            SHOALAI
           </span>
         </div>
 
@@ -208,8 +208,8 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           ))}
         </nav>
 
-        {/* Settings at bottom */}
-        <div className="px-3 py-3 border-t border-sidebar-border">
+        {/* Settings + Admin at bottom */}
+        <div className="px-3 py-3 border-t border-sidebar-border space-y-1">
           <NavLink
             to={ROUTES.SETTINGS}
             className={({ isActive }) =>
@@ -222,6 +222,19 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           >
             <Settings size={20} />
             <span>Settings</span>
+          </NavLink>
+          <NavLink
+            to={ROUTES.ADMIN}
+            className={({ isActive }) =>
+              `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
+                isActive
+                  ? "bg-sidebar-active-bg text-white"
+                  : "text-sidebar-text hover:bg-sidebar-active-bg/50"
+              }`
+            }
+          >
+            <Settings size={20} />
+            <span>Admin</span>
           </NavLink>
         </div>
       </aside>

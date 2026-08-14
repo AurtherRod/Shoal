@@ -5,13 +5,14 @@ import { PillButton } from "@/components/ui/PillButton";
 import { AppCard } from "@/components/ui/AppCard";
 import { ConfirmDialog } from "@/components/dialogs/ConfirmDialog";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { useNotificationStore } from "@/stores/notificationStore";
 import { computeFilterCounts, filterAppsByName } from "@/lib/utils";
 import { ROUTES } from "@/lib/constants";
 import type { AppInstance } from "@/types/api";
 
 type FilterTier = "all" | "lite" | "medium" | "ai-studio";
 
-/** Derive tier from memory_limit_mb: ≤512 = lite, ≤2048 = medium, else ai-studio */
+/** Derive tier from memory_limit_mb */
 function deriveTier(memoryLimitMb: number): "lite" | "medium" | "ai-studio" {
   if (memoryLimitMb <= 512) return "lite";
   if (memoryLimitMb <= 2048) return "medium";
@@ -38,6 +39,8 @@ export default function InstalledAppsPage() {
   const navigate = useNavigate();
   const apps = useWorkspaceStore((s) => s.apps);
   const uninstallApp = useWorkspaceStore((s) => s.uninstallApp);
+  const restartApp = useWorkspaceStore((s) => s.restartApp);
+  const addToast = useNotificationStore((s) => s.addToast);
 
   const [activeFilter, setActiveFilter] = useState<FilterTier>("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -74,16 +77,32 @@ export default function InstalledAppsPage() {
   // Apply search filter
   const filteredApps = useMemo(() => {
     if (!searchQuery) return tierFiltered;
-    // filterAppsByName expects App[] with `name` and `category` fields
     const asAppList = tierFiltered.map((app) => ({
       name: app.app_name,
       category: "",
-      _id: app.id,
+      _original: app,
     }));
     const filtered = filterAppsByName(asAppList, searchQuery);
-    const matchedIds = new Set(filtered.map((f) => f._id as string));
-    return tierFiltered.filter((app) => matchedIds.has(app.id));
+    const matchedNames = new Set(filtered.map((f) => f.name));
+    return tierFiltered.filter((app) => matchedNames.has(app.app_name));
   }, [tierFiltered, searchQuery]);
+
+  // Group filtered apps by tier for section rendering
+  const groupedByTier = useMemo(() => {
+    const groups: Record<string, typeof filteredApps> = {};
+    for (const app of filteredApps) {
+      const tier = app.tier;
+      if (!groups[tier]) groups[tier] = [];
+      groups[tier].push(app);
+    }
+    return groups;
+  }, [filteredApps]);
+
+  const tierOrder: Array<{ key: string; label: string }> = [
+    { key: "lite", label: "Lite" },
+    { key: "medium", label: "Medium" },
+    { key: "ai-studio", label: "AI Studio" },
+  ];
 
   const handleDelete = (app: AppInstance) => {
     setDeleteTarget(app);
@@ -99,6 +118,15 @@ export default function InstalledAppsPage() {
   const handleOpen = (app: AppInstance) => {
     if (app.subdomain_url) {
       window.open(app.subdomain_url, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  const handleRetry = async (app: AppInstance) => {
+    try {
+      await restartApp(app.id);
+      addToast({ type: "success", message: `Retrying ${app.app_name}...` });
+    } catch {
+      addToast({ type: "error", message: `Failed to retry ${app.app_name}` });
     }
   };
 
@@ -123,8 +151,7 @@ export default function InstalledAppsPage() {
   return (
     <div>
       {/* Header section */}
-      <div className="flex justify-between items-start">
-        {/* Left: title and subtitle */}
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Installed apps</h1>
           <p className="text-base text-gray-500 mt-1 max-w-xl">
@@ -133,18 +160,38 @@ export default function InstalledAppsPage() {
           </p>
         </div>
 
-        {/* Right: + Add apps button */}
-        <button
-          onClick={() => navigate(ROUTES.LITE_CATALOG)}
-          className="bg-accent text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 hover:bg-accent-hover transition-colors"
-        >
-          <Plus size={16} />
-          Add apps
-        </button>
+        {/* Top-right tier buttons + Add apps */}
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <button
+            onClick={() => setActiveFilter("lite")}
+            className={`px-3 py-1.5 text-sm rounded-lg border transition-colors ${activeFilter === "lite" ? "border-accent text-accent bg-accent/5" : "border-gray-200 text-gray-600 hover:border-gray-300"}`}
+          >
+            Lite
+          </button>
+          <button
+            onClick={() => setActiveFilter("medium")}
+            className={`px-3 py-1.5 text-sm rounded-lg border transition-colors ${activeFilter === "medium" ? "border-accent text-accent bg-accent/5" : "border-gray-200 text-gray-600 hover:border-gray-300"}`}
+          >
+            Medium
+          </button>
+          <button
+            onClick={() => setActiveFilter("ai-studio")}
+            className={`px-3 py-1.5 text-sm rounded-lg border transition-colors ${activeFilter === "ai-studio" ? "border-accent text-accent bg-accent/5" : "border-gray-200 text-gray-600 hover:border-gray-300"}`}
+          >
+            AI Studio
+          </button>
+          <button
+            onClick={() => navigate(ROUTES.LITE_CATALOG)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors"
+          >
+            <Plus size={14} />
+            Add apps
+          </button>
+        </div>
       </div>
 
-      {/* Filter tabs row */}
-      <div className="mt-6 flex items-center gap-2">
+      {/* Filter pills row */}
+      <div className="mt-5 flex items-center gap-2">
         <PillButton
           active={activeFilter === "all"}
           onClick={() => setActiveFilter("all")}
@@ -174,27 +221,26 @@ export default function InstalledAppsPage() {
           AI Studio
         </PillButton>
 
-        {/* Live indicator */}
         {liveCount > 0 && (
-          <span className="ml-3 text-sm text-green-600 font-medium">
+          <span className="ml-2 text-sm text-green-600 font-medium">
             {liveCount} live
           </span>
         )}
       </div>
 
-      {/* Search area */}
+      {/* Search + Browse more */}
       <div className="mt-4 flex items-center gap-4">
-        <div className="flex-1 relative">
+        <div className="flex-1 relative max-w-sm">
           <Search
-            size={18}
+            size={16}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
           />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search apps..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent"
+            placeholder="Filter installed apps..."
+            className="w-full pl-9 pr-4 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent"
           />
         </div>
         <button
@@ -205,27 +251,45 @@ export default function InstalledAppsPage() {
         </button>
       </div>
 
-      {/* App grid */}
-      <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filteredApps.map((app) => (
-          <AppCard
-            key={app.id}
-            app={{
-              name: app.app_name,
-              icon: "",
-              description: "",
-              category: "",
-              tier: app.tier,
-              subdomainUrl: app.subdomain_url,
-            }}
-            status={mapStatus(app.status)}
-            onOpen={() => handleOpen(app)}
-            onDelete={() => handleDelete(app)}
-            onRetry={() => {
-              /* retry logic handled by workspace store */
-            }}
-          />
-        ))}
+      {/* Grouped app sections */}
+      <div className="mt-6 space-y-8">
+        {tierOrder.map(({ key, label }) => {
+          const tierApps = groupedByTier[key];
+          if (!tierApps || tierApps.length === 0) return null;
+
+          return (
+            <section key={key}>
+              {/* Section header */}
+              <div className="flex items-center gap-2 mb-4">
+                <h2 className="text-lg font-semibold text-gray-900">{label}</h2>
+                <span className="text-sm text-gray-400">{tierApps.length}</span>
+              </div>
+
+              {/* 2-column grid */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {tierApps.map((app) => (
+                  <AppCard
+                    key={app.id}
+                    app={{
+                      name: app.app_name,
+                      icon: "",
+                      description: "",
+                      category: "",
+                      tier: app.tier,
+                      subdomainUrl: app.subdomain_url,
+                    }}
+                    status={mapStatus(app.status)}
+                    onOpen={() => handleOpen(app)}
+                    onRetry={() => handleRetry(app)}
+                    onDelete={() => handleDelete(app)}
+                    onSettings={() => {}}
+                    onPin={() => {}}
+                  />
+                ))}
+              </div>
+            </section>
+          );
+        })}
       </div>
 
       {/* No results after filtering */}
