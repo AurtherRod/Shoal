@@ -140,8 +140,14 @@ export interface Toast {
 export interface AdminUser {
   id: string;
   email: string;
+  name?: string;
+  role?: string;
   registered_at: string;
+  created_at: string;
+  last_login?: string | null;
   workspace_slug: string | null;
+  workspace_count: number;
+  app_count: number;
   is_disabled: boolean;
 }
 

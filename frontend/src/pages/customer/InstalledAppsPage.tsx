@@ -306,8 +306,21 @@ export default function InstalledAppsPage() {
                       onOpen={() => handleOpen(app)}
                       onRetry={() => handleRetry(app)}
                       onDelete={() => handleDelete(app)}
-                      onSettings={() => {}}
-                      onPin={() => {}}
+                      onSettings={() => {
+                        if (app.subdomain_url) {
+                          window.open(
+                            app.subdomain_url,
+                            "_blank",
+                            "noopener,noreferrer",
+                          );
+                        }
+                      }}
+                      onPin={() => {
+                        addToast({
+                          type: "success",
+                          message: `${app.app_name} pinned to Quick Open`,
+                        });
+                      }}
                     />
                   );
                 })}

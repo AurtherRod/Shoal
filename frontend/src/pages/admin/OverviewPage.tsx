@@ -1,400 +1,490 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Card, CardHeader } from "@/components/ui/Card";
-import { ProgressBar } from "@/components/ui/ProgressBar";
-import { Button } from "@/components/ui/Button";
-import { LoadingState } from "@/components/feedback/LoadingState";
-import { ErrorState } from "@/components/feedback/ErrorState";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import {
+  Search,
+  Users,
+  Mail,
+  Sparkles,
+  PauseCircle,
+  Download,
+  UserPlus,
+} from "lucide-react";
 import { apiClient } from "@/lib/apiClient";
-import { API, CONFIG } from "@/lib/constants";
-import type { HealthResponse, AuditEvent } from "@/types/api";
+import { LoadingState } from "@/components/feedback/LoadingState";
+import type { AdminUser } from "@/types/api";
 
-/** Summary statistics for the platform overview cards */
-interface PlatformStats {
+interface AdminUsersResponse {
+  users: AdminUser[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+type AccessFilter =
+  | "all"
+  | "waiting"
+  | "invite-sent"
+  | "granted"
+  | "paused"
+  | "deactivated";
+type PeriodFilter = "all-time" | "this-week" | "this-month";
+
+interface AdminStats {
   totalUsers: number;
-  totalWorkspaces: number;
-  totalDeployedApps: number;
-  totalRunningInstances: number;
+  waiting: number;
+  earlyAccess: number;
+  paused: number;
 }
 
 export default function OverviewPage() {
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [stats, setStats] = useState<PlatformStats | null>(null);
-  const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [accessFilter, setAccessFilter] = useState<AccessFilter>("all");
+  const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("all-time");
 
-  const fetchData = useCallback(async () => {
+  const fetchUsers = useCallback(async () => {
+    setLoading(true);
     try {
-      // Fetch health metrics
-      const healthData = await apiClient.get<HealthResponse>(API.HEALTH);
-      setHealth(healthData);
-
-      // Fetch platform stats
-      // TODO: Replace with actual admin endpoint GET /api/admin/stats when available
-      // For now, derive running instances from health data
-      const statsData: PlatformStats = {
-        totalUsers: 0,
-        totalWorkspaces: 0,
-        totalDeployedApps: 0,
-        totalRunningInstances: healthData.memory?.running_instances ?? 0,
-      };
-
-      try {
-        const adminStats =
-          await apiClient.get<PlatformStats>("/api/admin/stats");
-        statsData.totalUsers = adminStats.totalUsers;
-        statsData.totalWorkspaces = adminStats.totalWorkspaces;
-        statsData.totalDeployedApps = adminStats.totalDeployedApps;
-        statsData.totalRunningInstances = adminStats.totalRunningInstances;
-      } catch {
-        // Admin stats endpoint may not exist yet; use health data fallback
-      }
-
-      setStats(statsData);
-
-      // Fetch recent activity events
-      // TODO: Replace with actual admin endpoint GET /api/admin/events when available
-      try {
-        const eventsData = await apiClient.get<{ events: AuditEvent[] }>(
-          "/api/admin/events?limit=20",
-        );
-        setEvents(eventsData.events);
-      } catch {
-        // Events endpoint may not exist yet; leave empty
-        setEvents([]);
-      }
-
-      setError(null);
-      setLastRefreshed(new Date());
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to load overview data";
-      setError(message);
+      const response = await apiClient.get<AdminUsersResponse>(
+        "/api/admin/users?limit=100",
+      );
+      setUsers(response.users);
+    } catch {
+      setUsers([]);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchData();
+    fetchUsers();
+  }, [fetchUsers]);
 
-    // Auto-refresh every 30 seconds
-    intervalRef.current = setInterval(
-      fetchData,
-      CONFIG.HEALTH_POLL_INTERVAL_MS,
-    );
+  // Compute stats
+  const stats: AdminStats = useMemo(
+    () => ({
+      totalUsers: users.length,
+      waiting: users.filter((u) => !u.role || u.role === "user").length,
+      earlyAccess: users.filter(
+        (u) => u.role === "admin" || u.workspace_count > 0,
+      ).length,
+      paused: 0,
+    }),
+    [users],
+  );
 
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-      }
-    };
-  }, [fetchData]);
+  // Filter users
+  const filteredUsers = useMemo(() => {
+    let filtered = users;
+
+    // Search
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      filtered = filtered.filter(
+        (u) =>
+          u.email.toLowerCase().includes(q) ||
+          (u.name && u.name.toLowerCase().includes(q)),
+      );
+    }
+
+    return filtered;
+  }, [users, searchQuery]);
+
+  const handleInvite = async (userId: string) => {
+    try {
+      await apiClient.post(`/api/admin/users/${userId}/invite`);
+      fetchUsers();
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const handleDeactivate = async (userId: string) => {
+    try {
+      await apiClient.delete(`/api/admin/users/${userId}`);
+      fetchUsers();
+    } catch {
+      /* ignore */
+    }
+  };
 
   if (loading) {
     return (
       <div className="space-y-6">
-        <h1 className="text-heading-2 text-content-primary">Admin Overview</h1>
-        <LoadingState variant="skeleton" count={4} />
+        <h1 className="text-2xl font-bold text-gray-900">Admin</h1>
+        <LoadingState variant="skeleton" count={6} />
       </div>
     );
   }
-
-  if (error && !health) {
-    return (
-      <div className="space-y-6">
-        <h1 className="text-heading-2 text-content-primary">Admin Overview</h1>
-        <ErrorState message={error} onRetry={fetchData} />
-      </div>
-    );
-  }
-
-  const memory = health?.memory;
-  const usedMemory = memory
-    ? memory.infrastructure_reserved_mb + memory.total_allocated_to_apps_mb
-    : 0;
-  const totalMemory = memory
-    ? memory.infrastructure_reserved_mb +
-      memory.total_allocated_to_apps_mb +
-      memory.available_capacity_mb
-    : 0;
 
   return (
-    <div className="space-y-6">
-      {/* Page header with last refreshed timestamp */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-heading-2 text-content-primary">Admin Overview</h1>
-        <div className="flex items-center gap-3">
-          {lastRefreshed && (
-            <span className="text-caption text-content-muted">
-              Last refreshed: {lastRefreshed.toLocaleTimeString()}
+    <div className="flex min-h-full gap-0">
+      {/* Left sidebar tabs */}
+      <div className="w-56 pr-6 border-r border-gray-100 flex-shrink-0">
+        <p className="text-[10px] uppercase tracking-wider text-gray-400 font-medium">
+          Early Access
+        </p>
+        <h2 className="text-lg font-bold text-gray-900 mb-4">Admin</h2>
+
+        <nav className="space-y-1">
+          <SidebarTab
+            active
+            label="All users"
+            desc="Accounts + applicants · pause / deactivate / credits"
+          />
+          <SidebarTab label="Waiting list" desc="Pipeline, waiting & invited" />
+          <SidebarTab
+            label="Early access"
+            desc="In-product cohort · plan & credits"
+          />
+          <SidebarTab label="Referrals" desc="Share → verify → join" />
+          <SidebarTab label="Emails" desc="Delivery log & broadcast" />
+          <SidebarTab label="Insights" desc="Funnels & ops health" />
+        </nav>
+      </div>
+
+      {/* Main content */}
+      <div className="flex-1 pl-6">
+        {/* Header */}
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">All users</h1>
+            <p className="text-sm text-gray-500 mt-1">
+              Every registered account and early-access applicant. Pause,
+              deactivate, credits, and plan in one CRM.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50">
+              <UserPlus size={14} />
+              Invite next 5
+            </button>
+            <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50">
+              <Download size={14} />
+              Export
+            </button>
+          </div>
+        </div>
+
+        {/* Stats cards */}
+        <div className="grid grid-cols-4 gap-4 mb-6">
+          <StatCard
+            icon={<Users size={20} />}
+            value={stats.totalUsers}
+            label="All users"
+          />
+          <StatCard
+            icon={<Mail size={20} />}
+            value={stats.waiting}
+            label="Waiting"
+          />
+          <StatCard
+            icon={<Sparkles size={20} />}
+            value={stats.earlyAccess}
+            label="Early access"
+          />
+          <StatCard
+            icon={<PauseCircle size={20} />}
+            value={stats.paused}
+            label="Paused"
+          />
+        </div>
+
+        {/* Search + filters */}
+        <div className="mb-4">
+          <div className="relative max-w-md">
+            <Search
+              size={16}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search name or email"
+              className="w-full pl-9 pr-4 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent"
+            />
+          </div>
+        </div>
+
+        {/* Filter pills */}
+        <div className="flex items-center gap-6 mb-4">
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs text-gray-400 uppercase tracking-wider">
+              Access
             </span>
-          )}
-          <Button variant="ghost" size="sm" onClick={fetchData}>
-            Refresh
-          </Button>
-        </div>
-      </div>
-
-      {/* Summary Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <SummaryCard
-          title="Total Users"
-          value={stats?.totalUsers ?? 0}
-          icon={<UsersIcon />}
-        />
-        <SummaryCard
-          title="Total Workspaces"
-          value={stats?.totalWorkspaces ?? 0}
-          icon={<WorkspacesIcon />}
-        />
-        <SummaryCard
-          title="Deployed Apps"
-          value={stats?.totalDeployedApps ?? 0}
-          icon={<AppsIcon />}
-        />
-        <SummaryCard
-          title="Running Instances"
-          value={stats?.totalRunningInstances ?? 0}
-          icon={<RunningIcon />}
-        />
-      </div>
-
-      {/* Platform Health Metrics */}
-      <Card>
-        <CardHeader
-          title="Platform Health"
-          subtitle="Infrastructure resource usage"
-        />
-        <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <MetricItem
-              label="Infrastructure Reserved"
-              value={`${memory?.infrastructure_reserved_mb ?? 0} MB`}
-            />
-            <MetricItem
-              label="Allocated to Apps"
-              value={`${memory?.total_allocated_to_apps_mb ?? 0} MB`}
-            />
-            <MetricItem
-              label="Available Capacity"
-              value={`${memory?.available_capacity_mb ?? 0} MB`}
-            />
+            <FilterPill
+              active={accessFilter === "all"}
+              onClick={() => setAccessFilter("all")}
+            >
+              All
+            </FilterPill>
+            <FilterPill
+              active={accessFilter === "waiting"}
+              onClick={() => setAccessFilter("waiting")}
+            >
+              Waiting
+            </FilterPill>
+            <FilterPill
+              active={accessFilter === "invite-sent"}
+              onClick={() => setAccessFilter("invite-sent")}
+            >
+              Invite sent
+            </FilterPill>
+            <FilterPill
+              active={accessFilter === "granted"}
+              onClick={() => setAccessFilter("granted")}
+            >
+              Granted
+            </FilterPill>
+            <FilterPill
+              active={accessFilter === "paused"}
+              onClick={() => setAccessFilter("paused")}
+            >
+              Paused
+            </FilterPill>
+            <FilterPill
+              active={accessFilter === "deactivated"}
+              onClick={() => setAccessFilter("deactivated")}
+            >
+              Deactivated
+            </FilterPill>
           </div>
-          <ProgressBar used={usedMemory} total={totalMemory} />
         </div>
-      </Card>
 
-      {/* Recent Activity Events */}
-      <Card>
-        <CardHeader
-          title="Recent Activity"
-          subtitle="Last 20 platform events"
-        />
-        {events.length === 0 ? (
-          <p className="text-sm text-content-muted py-4 text-center">
-            No recent activity events.
-          </p>
-        ) : (
-          <div className="overflow-x-auto -mx-6 px-6">
-            <table className="w-full text-sm" role="table">
-              <thead>
-                <tr className="border-b border-border text-left">
-                  <th className="pb-2 pr-4 font-medium text-content-secondary">
-                    Type
-                  </th>
-                  <th className="pb-2 pr-4 font-medium text-content-secondary">
-                    User
-                  </th>
-                  <th className="pb-2 pr-4 font-medium text-content-secondary">
-                    Timestamp
-                  </th>
-                  <th className="pb-2 font-medium text-content-secondary">
-                    Resource
-                  </th>
+        <div className="flex items-center gap-1.5 mb-6">
+          <span className="text-xs text-gray-400 uppercase tracking-wider">
+            Period
+          </span>
+          <FilterPill
+            active={periodFilter === "all-time"}
+            onClick={() => setPeriodFilter("all-time")}
+          >
+            All time
+          </FilterPill>
+          <FilterPill
+            active={periodFilter === "this-week"}
+            onClick={() => setPeriodFilter("this-week")}
+          >
+            This week
+          </FilterPill>
+          <FilterPill
+            active={periodFilter === "this-month"}
+            onClick={() => setPeriodFilter("this-month")}
+          >
+            This month
+          </FilterPill>
+        </div>
+
+        {/* Users table */}
+        <div className="border border-gray-200 rounded-xl overflow-hidden">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-gray-50 border-b border-gray-200">
+                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                  Person
+                </th>
+                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                  Access
+                </th>
+                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                  Admin
+                </th>
+                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                  Plan
+                </th>
+                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                  Apps
+                </th>
+                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                  Last Active
+                </th>
+                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                  Joined
+                </th>
+                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredUsers.map((user) => (
+                <tr
+                  key={user.id}
+                  className="border-b border-gray-100 last:border-b-0 hover:bg-gray-50"
+                >
+                  <td className="py-3 px-4">
+                    <div>
+                      <p className="font-medium text-gray-900">
+                        {user.name || user.email.split("@")[0]}
+                      </p>
+                      <p className="text-xs text-gray-500">{user.email}</p>
+                      {user.workspace_count > 0 && (
+                        <p className="text-[10px] text-gray-400">Has account</p>
+                      )}
+                    </div>
+                  </td>
+                  <td className="py-3 px-4">
+                    <span
+                      className={`text-xs font-medium px-2 py-0.5 rounded ${
+                        user.workspace_count > 0
+                          ? "text-green-700 bg-green-50"
+                          : "text-amber-700 bg-amber-50"
+                      }`}
+                    >
+                      {user.workspace_count > 0 ? "Granted" : "Waiting"}
+                    </span>
+                  </td>
+                  <td className="py-3 px-4 text-gray-500">
+                    {user.role === "admin" ? "✓" : "·"}
+                  </td>
+                  <td className="py-3 px-4 text-gray-500">
+                    {user.workspace_count > 0 ? "Free" : "·"}
+                  </td>
+                  <td className="py-3 px-4 text-gray-500">
+                    {user.app_count > 0 ? `${user.app_count} req` : "·"}
+                  </td>
+                  <td className="py-3 px-4 text-gray-500">
+                    {formatRelativeDate(user.last_login ?? null)}
+                  </td>
+                  <td className="py-3 px-4 text-gray-500">
+                    {formatDate(user.created_at)}
+                  </td>
+                  <td className="py-3 px-4">
+                    <div className="flex items-center gap-1">
+                      <ActionButton label="View" onClick={() => {}} />
+                      <ActionButton
+                        label="Invite"
+                        onClick={() => handleInvite(user.id)}
+                      />
+                      <ActionButton
+                        label="Deactivate"
+                        onClick={() => handleDeactivate(user.id)}
+                        variant="danger"
+                      />
+                    </div>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {events.map((event) => (
-                  <tr
-                    key={event.id}
-                    className="border-b border-border/50 last:border-b-0"
-                  >
-                    <td className="py-2.5 pr-4">
-                      <EventTypeBadge type={event.event_type} />
-                    </td>
-                    <td className="py-2.5 pr-4 text-content-primary">
-                      {event.user_email}
-                    </td>
-                    <td className="py-2.5 pr-4 text-content-secondary">
-                      {formatTimestamp(event.timestamp)}
-                    </td>
-                    <td className="py-2.5 text-content-secondary">
-                      {event.workspace_slug ?? "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+              ))}
+            </tbody>
+          </table>
+
+          {filteredUsers.length === 0 && (
+            <div className="py-12 text-center text-gray-400 text-sm">
+              No users found.
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
 // --- Sub-components ---
 
-interface SummaryCardProps {
-  title: string;
-  value: number;
-  icon: React.ReactNode;
-}
-
-function SummaryCard({ title, value, icon }: SummaryCardProps) {
+function SidebarTab({
+  active,
+  label,
+  desc,
+}: {
+  active?: boolean;
+  label: string;
+  desc: string;
+}) {
   return (
-    <Card>
-      <div className="flex items-center gap-3">
-        <div className="h-10 w-10 rounded-lg bg-accent/10 flex items-center justify-center text-accent">
-          {icon}
-        </div>
-        <div>
-          <p className="text-2xl font-bold text-content-primary">{value}</p>
-          <p className="text-sm text-content-secondary">{title}</p>
-        </div>
-      </div>
-    </Card>
+    <button
+      className={`block w-full text-left px-3 py-2.5 rounded-lg transition-colors ${
+        active ? "bg-gray-100 text-gray-900" : "text-gray-600 hover:bg-gray-50"
+      }`}
+    >
+      <p className={`text-sm ${active ? "font-medium" : ""}`}>{label}</p>
+      <p className="text-[11px] text-gray-400 mt-0.5">{desc}</p>
+    </button>
   );
 }
 
-interface MetricItemProps {
+function StatCard({
+  icon,
+  value,
+  label,
+}: {
+  icon: React.ReactNode;
+  value: number;
   label: string;
-  value: string;
-}
-
-function MetricItem({ label, value }: MetricItemProps) {
+}) {
   return (
-    <div className="p-3 rounded-lg bg-surface-elevated/50">
-      <p className="text-xs text-content-muted mb-1">{label}</p>
-      <p className="text-lg font-semibold text-content-primary">{value}</p>
+    <div className="border border-gray-200 rounded-xl p-4">
+      <div className="text-gray-400 mb-2">{icon}</div>
+      <p className="text-2xl font-bold text-gray-900">{value}</p>
+      <p className="text-xs text-gray-500 mt-0.5">{label}</p>
     </div>
   );
 }
 
-interface EventTypeBadgeProps {
-  type: string;
-}
-
-function EventTypeBadge({ type }: EventTypeBadgeProps) {
-  const colorMap: Record<string, string> = {
-    registration: "bg-status-info/10 text-status-info",
-    deployment: "bg-status-success/10 text-status-success",
-    uninstall: "bg-status-error/10 text-status-error",
-    lifecycle: "bg-status-warning/10 text-status-warning",
-    login: "bg-accent/10 text-accent",
-  };
-
-  const colorClass = colorMap[type] ?? "bg-content-muted/10 text-content-muted";
-
+function FilterPill({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
   return (
-    <span
-      className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${colorClass}`}
+    <button
+      onClick={onClick}
+      className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+        active ? "bg-accent text-white" : "text-gray-600 hover:bg-gray-100"
+      }`}
     >
-      {type}
-    </span>
+      {children}
+    </button>
   );
 }
 
-function formatTimestamp(timestamp: string): string {
+function ActionButton({
+  label,
+  onClick,
+  variant,
+}: {
+  label: string;
+  onClick: () => void;
+  variant?: "danger";
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
+        variant === "danger"
+          ? "border-red-200 text-red-600 hover:bg-red-50"
+          : "border-gray-200 text-gray-600 hover:bg-gray-50"
+      }`}
+    >
+      {label}
+    </button>
+  );
+}
+
+function formatRelativeDate(dateStr: string | null): string {
+  if (!dateStr) return "·";
+  const date = new Date(dateStr);
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  if (diffDays === 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return `${Math.floor(diffDays / 7)}w ago`;
+}
+
+function formatDate(dateStr: string): string {
   try {
-    const date = new Date(timestamp);
-    return date.toLocaleString(undefined, {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
+    return new Date(dateStr).toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
     });
   } catch {
-    return timestamp;
+    return dateStr;
   }
-}
-
-// --- Icons ---
-
-function UsersIcon() {
-  return (
-    <svg
-      className="h-5 w-5"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      aria-hidden="true"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={1.5}
-        d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z"
-      />
-    </svg>
-  );
-}
-
-function WorkspacesIcon() {
-  return (
-    <svg
-      className="h-5 w-5"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      aria-hidden="true"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={1.5}
-        d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z"
-      />
-    </svg>
-  );
-}
-
-function AppsIcon() {
-  return (
-    <svg
-      className="h-5 w-5"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      aria-hidden="true"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={1.5}
-        d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z"
-      />
-    </svg>
-  );
-}
-
-function RunningIcon() {
-  return (
-    <svg
-      className="h-5 w-5"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      aria-hidden="true"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={1.5}
-        d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z"
-      />
-    </svg>
-  );
 }
