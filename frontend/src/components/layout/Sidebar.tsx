@@ -138,10 +138,9 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
       {/* Sidebar panel */}
       <aside
-        style={{ backgroundColor: "#0f0a1e" }}
         className={`
           fixed top-0 left-0 z-40 h-full w-sidebar-w
-          flex flex-col
+          flex flex-col bg-white border-r border-gray-200
           transition-transform duration-300 ease-in-out
           md:translate-x-0 md:z-30
           ${isOpen ? "translate-x-0" : "-translate-x-full"}
@@ -149,7 +148,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       >
         {/* Branding */}
         <div className="flex items-center gap-2 px-5 pt-6 pb-4">
-          <span className="text-white font-semibold text-lg tracking-tight">
+          <span className="text-gray-900 font-semibold text-lg tracking-tight">
             SHOALAI
           </span>
         </div>
@@ -170,7 +169,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           {sections.map((section) => (
             <div key={section.title} className="mb-4">
               {/* Section header */}
-              <p className="px-3 mb-1.5 text-[11px] font-medium uppercase tracking-wider text-sidebar-muted">
+              <p className="px-3 mb-1.5 text-[11px] font-medium uppercase tracking-wider text-gray-400">
                 {section.title}
               </p>
 
@@ -183,7 +182,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               {section.title === "APPS" && (
                 <>
                   {/* Sub-header */}
-                  <p className="px-3 mt-3 mb-1.5 text-[11px] font-medium uppercase tracking-wider text-sidebar-muted">
+                  <p className="px-3 mt-3 mb-1.5 text-[11px] font-medium uppercase tracking-wider text-gray-400">
                     {section.subHeader}
                   </p>
                   {openSourceItems.map((item) => (
@@ -209,14 +208,14 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         </nav>
 
         {/* Settings + Admin at bottom */}
-        <div className="px-3 py-3 border-t border-sidebar-border space-y-1">
+        <div className="px-3 py-3 border-t border-gray-200 space-y-1">
           <NavLink
             to={ROUTES.SETTINGS}
             className={({ isActive }) =>
               `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
                 isActive
-                  ? "bg-sidebar-active-bg text-white"
-                  : "text-sidebar-text hover:bg-sidebar-active-bg/50"
+                  ? "bg-gray-100 text-gray-900 font-medium"
+                  : "text-gray-600 hover:bg-gray-50"
               }`
             }
           >
@@ -228,8 +227,8 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             className={({ isActive }) =>
               `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
                 isActive
-                  ? "bg-sidebar-active-bg text-white"
-                  : "text-sidebar-text hover:bg-sidebar-active-bg/50"
+                  ? "bg-gray-100 text-gray-900 font-medium"
+                  : "text-gray-600 hover:bg-gray-50"
               }`
             }
           >
@@ -248,11 +247,11 @@ function NavItem({ item }: { item: SidebarNavItem }) {
     return (
       <button
         onClick={() => window.open(item.externalUrl, "_blank")}
-        className="flex items-center gap-2.5 w-full px-3 py-2 rounded-md text-sm text-sidebar-text hover:bg-sidebar-active-bg/50 transition-colors"
+        className="flex items-center gap-2.5 w-full px-3 py-2 rounded-md text-sm text-gray-600 hover:bg-gray-50 transition-colors"
       >
-        <span className="text-sidebar-muted">{item.icon}</span>
+        <span className="text-gray-400">{item.icon}</span>
         <span className="flex-1 text-left">{item.label}</span>
-        <ArrowUpRight size={14} className="text-sidebar-muted" />
+        <ArrowUpRight size={14} className="text-gray-400" />
       </button>
     );
   }
@@ -264,12 +263,12 @@ function NavItem({ item }: { item: SidebarNavItem }) {
       className={({ isActive }) =>
         `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
           isActive
-            ? "bg-sidebar-active-bg text-white"
-            : "text-sidebar-text hover:bg-sidebar-active-bg/50"
+            ? "bg-gray-100 text-gray-900 font-medium"
+            : "text-gray-600 hover:bg-gray-50"
         }`
       }
     >
-      <span className="text-sidebar-muted">{item.icon}</span>
+      <span className="text-gray-400">{item.icon}</span>
       <span className="flex-1">{item.label}</span>
       {item.badge?.type === "count" && (
         <Badge variant="count" value={item.badge.value} />

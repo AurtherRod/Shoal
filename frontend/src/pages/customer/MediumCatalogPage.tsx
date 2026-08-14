@@ -2,7 +2,6 @@ import { useEffect, useState, useMemo, useCallback } from "react";
 import { Search, Package } from "lucide-react";
 import { AppCard } from "@/components/ui/AppCard";
 import { CategoryFilter } from "@/components/ui/CategoryFilter";
-import { PillButton } from "@/components/ui/PillButton";
 import { apiClient } from "@/lib/apiClient";
 import { API } from "@/lib/constants";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -28,15 +27,12 @@ const CATEGORIES = [
   "Ecomm",
 ];
 
-type TabFilter = "installable" | "more";
-
 export default function MediumCatalogPage() {
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
-  const [activeTab, setActiveTab] = useState<TabFilter>("installable");
 
   const apps = useWorkspaceStore((s) => s.apps);
   const workspace = useWorkspaceStore((s) => s.workspace);
@@ -72,36 +68,17 @@ export default function MediumCatalogPage() {
     [apps],
   );
 
-  // Split into installable (available) vs more (coming soon / not yet available)
-  const installableApps = useMemo(
-    () =>
-      mediumApps.filter(
-        (app) => app.docker_image && app.docker_image.length > 0,
-      ),
-    [mediumApps],
-  );
-
-  const moreApps = useMemo(
-    () =>
-      mediumApps.filter(
-        (app) => !app.docker_image || app.docker_image.length === 0,
-      ),
-    [mediumApps],
-  );
-
-  const currentApps = activeTab === "installable" ? installableApps : moreApps;
-
   // Apply search filter
   const searchFiltered = useMemo(() => {
-    if (!searchQuery) return currentApps;
-    const asAppList = currentApps.map((app) => ({
+    if (!searchQuery) return mediumApps;
+    const asAppList = mediumApps.map((app) => ({
       name: app.app_name,
       category: app.category,
     }));
     const filtered = filterAppsByName(asAppList, searchQuery);
     const matchedNames = new Set(filtered.map((f) => f.name));
-    return currentApps.filter((app) => matchedNames.has(app.app_name));
-  }, [currentApps, searchQuery]);
+    return mediumApps.filter((app) => matchedNames.has(app.app_name));
+  }, [mediumApps, searchQuery]);
 
   // Apply category filter
   const categoryFiltered = useMemo(() => {
@@ -183,36 +160,15 @@ export default function MediumCatalogPage() {
   return (
     <div>
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Medium apps</h1>
-        <p className="text-base text-gray-500 mt-1 max-w-2xl">
-          Certified Medium apps you can install now. Browse More for upcoming
-          titles.
-        </p>
-      </div>
-
-      {/* Tab pills */}
-      <div className="mt-5 flex items-center gap-2">
-        <PillButton
-          active={activeTab === "installable"}
-          onClick={() => setActiveTab("installable")}
-          count={installableApps.length}
-        >
-          Installable
-        </PillButton>
-        <PillButton
-          active={activeTab === "more"}
-          onClick={() => setActiveTab("more")}
-          count={moreApps.length}
-        >
-          More
-        </PillButton>
-      </div>
+      <h1 className="text-2xl font-bold text-gray-900">Medium apps</h1>
+      <p className="text-base text-gray-500 mt-1 max-w-2xl">
+        Certified Medium apps you can install now — ~1 GB RAM each.
+      </p>
 
       {/* Search input */}
-      <div className="mt-4 relative max-w-md">
+      <div className="mt-5 relative max-w-sm">
         <Search
-          size={18}
+          size={16}
           className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
         />
         <input
@@ -220,7 +176,7 @@ export default function MediumCatalogPage() {
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search Medium apps"
-          className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent"
+          className="w-full pl-9 pr-4 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent"
         />
       </div>
 
@@ -233,14 +189,13 @@ export default function MediumCatalogPage() {
         />
       </div>
 
-      {/* Live count */}
-      {liveCount > 0 && (
-        <div className="mt-4">
-          <span className="text-sm text-green-600 font-medium">
-            Showing {liveCount} live apps
-          </span>
-        </div>
-      )}
+      {/* Counts */}
+      <div className="mt-4 flex items-center gap-4 text-sm">
+        <span className="text-gray-500">{categoryFiltered.length} apps</span>
+        {liveCount > 0 && (
+          <span className="text-green-600 font-medium">{liveCount} live</span>
+        )}
+      </div>
 
       {/* Grouped app grid */}
       <div className="mt-6 space-y-8">
