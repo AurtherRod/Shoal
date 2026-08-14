@@ -206,7 +206,7 @@ export default function LiteCatalogPage() {
         <PillButton
           active={activeTab === "installable"}
           onClick={() => setActiveTab("installable")}
-          count={liteApps.length}
+          count={installableApps.length}
         >
           Installable
         </PillButton>
