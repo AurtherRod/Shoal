@@ -2,11 +2,14 @@
 export const ROUTES = {
   LOGIN: '/login',
   REGISTER: '/register',
-  DASHBOARD: '/dashboard',
-  CATALOG: '/catalog',
-  WORKSPACE: '/workspace',
-  APP_DETAIL: (appId: string) => `/workspace/apps/${appId}`,
-  AGENT: '/agent',
+  NEW: '/new',
+  INSTALLED: '/installed',
+  LITE_CATALOG: '/installed/explore',
+  MEDIUM_CATALOG: '/installed/power',
+  AI_STUDIO: '/installed/ai-apps',
+  SHOAL_APPS: '/installed/shoal-apps',
+  INDUSTRY_PACKS: '/installed/industry-packs',
+  SETTINGS: '/settings',
   ADMIN: '/admin',
   ADMIN_USERS: '/admin/users',
   ADMIN_CATALOG: '/admin/catalog',
@@ -34,6 +37,8 @@ export const API = {
   CONVERSATIONS: (wsId: string) => `/api/workspaces/${wsId}/conversations`,
   CONVERSATION_MESSAGES: (wsId: string, convId: string) => `/api/workspaces/${wsId}/conversations/${convId}/messages`,
   CONVERSATION: (wsId: string, convId: string) => `/api/workspaces/${wsId}/conversations/${convId}`,
+  CREDITS: (wsId: string) => `/api/workspaces/${wsId}/credits`,
+  CREDIT_ACTIVITY: (wsId: string) => `/api/workspaces/${wsId}/credits/activity`,
   HEALTH: '/api/health',
 } as const;
 

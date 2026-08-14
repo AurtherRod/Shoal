@@ -1,236 +1,154 @@
 import { useEffect } from "react";
-import { NavLink, useLocation } from "react-router-dom";
-import { useAuthStore } from "@/stores/authStore";
+import { NavLink, useNavigate, useLocation } from "react-router-dom";
+import {
+  MessageSquare,
+  Package,
+  Layers,
+  Box,
+  Sparkles,
+  ArrowUpRight,
+  Settings,
+  Plus,
+  Boxes,
+  LayoutGrid,
+} from "lucide-react";
 import { ROUTES } from "@/lib/constants";
+import { Badge } from "@/components/ui/Badge";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-interface NavItem {
+interface SidebarNavItem {
   label: string;
-  path: string;
+  path?: string;
+  externalUrl?: string;
   icon: React.ReactNode;
+  badge?:
+    | { type: "count"; value: number }
+    | { type: "soon" }
+    | { type: "external" };
 }
 
-const customerNavItems: NavItem[] = [
-  {
-    label: "Dashboard",
-    path: ROUTES.DASHBOARD,
-    icon: (
-      <svg
-        className="h-5 w-5"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-        strokeWidth={1.5}
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z"
-        />
-      </svg>
-    ),
-  },
-  {
-    label: "Catalog",
-    path: ROUTES.CATALOG,
-    icon: (
-      <svg
-        className="h-5 w-5"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-        strokeWidth={1.5}
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z"
-        />
-      </svg>
-    ),
-  },
-  {
-    label: "Workspace",
-    path: ROUTES.WORKSPACE,
-    icon: (
-      <svg
-        className="h-5 w-5"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-        strokeWidth={1.5}
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M5.25 14.25h13.5m-13.5 0a3 3 0 01-3-3m3 3a3 3 0 100 6h13.5a3 3 0 100-6m-16.5-3a3 3 0 013-3h13.5a3 3 0 013 3m-19.5 0a4.5 4.5 0 01.9-2.7L5.737 5.1a3.375 3.375 0 012.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 01.9 2.7m0 0a3 3 0 01-3 3m0 3h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008zm-3 6h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008z"
-        />
-      </svg>
-    ),
-  },
-  {
-    label: "Agent",
-    path: ROUTES.AGENT,
-    icon: (
-      <svg
-        className="h-5 w-5"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-        strokeWidth={1.5}
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z"
-        />
-      </svg>
-    ),
-  },
-];
-
-const adminNavItems: NavItem[] = [
-  {
-    label: "Overview",
-    path: ROUTES.ADMIN,
-    icon: (
-      <svg
-        className="h-5 w-5"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-        strokeWidth={1.5}
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"
-        />
-      </svg>
-    ),
-  },
-  {
-    label: "Users",
-    path: ROUTES.ADMIN_USERS,
-    icon: (
-      <svg
-        className="h-5 w-5"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-        strokeWidth={1.5}
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z"
-        />
-      </svg>
-    ),
-  },
-  {
-    label: "Catalog Management",
-    path: ROUTES.ADMIN_CATALOG,
-    icon: (
-      <svg
-        className="h-5 w-5"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-        strokeWidth={1.5}
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z"
-        />
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-        />
-      </svg>
-    ),
-  },
-  {
-    label: "Resources",
-    path: ROUTES.ADMIN_RESOURCES,
-    icon: (
-      <svg
-        className="h-5 w-5"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-        strokeWidth={1.5}
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 0v3.75m-16.5-3.75v3.75m16.5 0v3.75C20.25 16.153 16.556 18 12 18s-8.25-1.847-8.25-4.125v-3.75m16.5 0c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125"
-        />
-      </svg>
-    ),
-  },
-  {
-    label: "Audit Logs",
-    path: ROUTES.ADMIN_AUDIT,
-    icon: (
-      <svg
-        className="h-5 w-5"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-        strokeWidth={1.5}
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
-        />
-      </svg>
-    ),
-  },
-];
-
-function NavItemLink({ item }: { item: NavItem }) {
-  return (
-    <NavLink
-      to={item.path}
-      end={item.path === ROUTES.ADMIN}
-      className={({ isActive }) =>
-        `flex items-center gap-3 px-3 py-2 rounded-xl text-sm transition-colors ${
-          isActive
-            ? "bg-accent/10 text-accent font-semibold"
-            : "text-content-secondary hover:text-content-primary hover:bg-bg-secondary"
-        }`
-      }
-    >
-      {item.icon}
-      <span>{item.label}</span>
-    </NavLink>
-  );
+interface SidebarSection {
+  title: string;
+  subHeader?: string;
+  items: SidebarNavItem[];
 }
+
+// External links
+const EXTERNAL_LINKS = {
+  OPENCAP: "https://opencap.co",
+  POSTIZ: "https://postiz.com",
+};
 
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { pathname } = useLocation();
-  const { user, logout } = useAuthStore();
-  const isAdmin = user?.role === "admin";
+  const navigate = useNavigate();
+  const { apps } = useWorkspaceStore();
+
+  const installedCount = apps.length;
+  const mediumCount = apps.filter(
+    (a) => a.memory_limit_mb && a.memory_limit_mb > 512,
+  ).length;
 
   // Auto-close on route navigation (mobile)
   useEffect(() => {
     onClose();
   }, [pathname, onClose]);
 
+  const sections: SidebarSection[] = [
+    {
+      title: "PRODUCT",
+      items: [
+        {
+          label: "Chat",
+          path: ROUTES.NEW,
+          icon: <MessageSquare size={20} />,
+        },
+        {
+          label: "Installed apps",
+          path: ROUTES.INSTALLED,
+          icon: <Package size={20} />,
+          badge:
+            installedCount > 0
+              ? { type: "count", value: installedCount }
+              : undefined,
+        },
+      ],
+    },
+    {
+      title: "APPS",
+      subHeader: "OPEN-SOURCE APPS",
+      items: [
+        {
+          label: "Shoal apps",
+          path: ROUTES.SHOAL_APPS,
+          icon: <Sparkles size={20} />,
+          badge: { type: "soon" },
+        },
+      ],
+    },
+    {
+      title: "BY SHOAL",
+      items: [
+        {
+          label: "Industry packs",
+          path: ROUTES.INDUSTRY_PACKS,
+          icon: <Boxes size={20} />,
+          badge: { type: "soon" },
+        },
+      ],
+    },
+    {
+      title: "QUICK OPEN",
+      items: [
+        {
+          label: "OpenCap",
+          externalUrl: EXTERNAL_LINKS.OPENCAP,
+          icon: <LayoutGrid size={20} />,
+          badge: { type: "external" },
+        },
+        {
+          label: "Postiz",
+          externalUrl: EXTERNAL_LINKS.POSTIZ,
+          icon: <LayoutGrid size={20} />,
+          badge: { type: "external" },
+        },
+      ],
+    },
+  ];
+
+  // Open-source apps sub-section items
+  const openSourceItems: SidebarNavItem[] = [
+    {
+      label: "Lite apps",
+      path: ROUTES.LITE_CATALOG,
+      icon: <Box size={20} />,
+    },
+    {
+      label: "Medium apps",
+      path: ROUTES.MEDIUM_CATALOG,
+      icon: <Layers size={20} />,
+      badge:
+        mediumCount > 0 ? { type: "count", value: mediumCount } : undefined,
+    },
+    {
+      label: "Postiz",
+      externalUrl: EXTERNAL_LINKS.POSTIZ,
+      icon: <LayoutGrid size={20} />,
+      badge: { type: "external" },
+    },
+  ];
+
   return (
     <>
       {/* Mobile overlay backdrop */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-30 bg-black/50 md:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
@@ -238,69 +156,135 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
       {/* Sidebar panel */}
       <aside
+        style={{ backgroundColor: "#0f0a1e" }}
         className={`
-          fixed top-0 left-0 z-50 h-full w-64
-          bg-sidebar border-r border-border
+          fixed top-0 left-0 z-40 h-full w-sidebar-w
           flex flex-col
           transition-transform duration-300 ease-in-out
           md:translate-x-0 md:z-30
           ${isOpen ? "translate-x-0" : "-translate-x-full"}
         `}
       >
-        {/* Logo */}
-        <div className="flex items-center justify-center h-16 px-4 border-b border-border">
+        {/* Branding */}
+        <div className="flex items-center gap-2 px-5 pt-6 pb-4">
           <img
             src="/shoal-logo.png"
             alt="Shoal"
-            className="h-8 w-auto object-contain"
+            className="h-6 w-auto object-contain"
           />
+          <span className="text-white font-semibold text-base tracking-tight">
+            SHOAL.AI
+          </span>
         </div>
 
-        {/* Navigation Links */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          {/* Customer section */}
-          <div className="space-y-1">
-            {customerNavItems.map((item) => (
-              <NavItemLink key={item.path} item={item} />
-            ))}
-          </div>
+        {/* New chat button */}
+        <div className="px-4 pb-4">
+          <button
+            onClick={() => navigate(ROUTES.NEW)}
+            className="flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-[#7c3aed] hover:bg-[#6d28d9] text-white text-sm font-medium transition-colors"
+          >
+            <Plus size={18} />
+            <span>New chat</span>
+          </button>
+        </div>
 
-          {/* Admin section */}
-          {isAdmin && (
-            <div className="mt-6 pt-4 border-t border-border space-y-1">
-              <p className="px-3 mb-2 text-[11px] font-semibold text-content-muted uppercase tracking-wider">
-                Admin
+        {/* Navigation sections */}
+        <nav className="flex-1 overflow-y-auto px-3 pb-4">
+          {sections.map((section) => (
+            <div key={section.title} className="mb-4">
+              {/* Section header */}
+              <p className="px-3 mb-1.5 text-[11px] font-medium uppercase tracking-wider text-sidebar-muted">
+                {section.title}
               </p>
-              {adminNavItems.map((item) => (
-                <NavItemLink key={item.path} item={item} />
+
+              {/* Section items */}
+              {section.items.map((item) => (
+                <NavItem key={item.label} item={item} />
               ))}
+
+              {/* APPS section special handling for sub-header + open-source items */}
+              {section.title === "APPS" && (
+                <>
+                  {/* Sub-header */}
+                  <p className="px-3 mt-3 mb-1.5 text-[11px] font-medium uppercase tracking-wider text-sidebar-muted">
+                    {section.subHeader}
+                  </p>
+                  {openSourceItems.map((item) => (
+                    <NavItem key={item.label + "-oss"} item={item} />
+                  ))}
+                </>
+              )}
+
+              {/* AI Studio link after APPS section */}
+              {section.title === "APPS" && (
+                <div className="mt-2">
+                  <NavItem
+                    item={{
+                      label: "AI Studio",
+                      path: ROUTES.AI_STUDIO,
+                      icon: <Sparkles size={20} />,
+                    }}
+                  />
+                </div>
+              )}
             </div>
-          )}
+          ))}
         </nav>
 
-        {/* Logout button */}
-        <div className="px-3 py-3 border-t border-border">
-          <button
-            onClick={logout}
-            className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-content-secondary hover:text-status-error hover:bg-status-error/10 transition-colors"
+        {/* Settings at bottom */}
+        <div className="px-3 py-3 border-t border-sidebar-border">
+          <NavLink
+            to={ROUTES.SETTINGS}
+            className={({ isActive }) =>
+              `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
+                isActive
+                  ? "bg-sidebar-active-bg text-white"
+                  : "text-sidebar-text hover:bg-sidebar-active-bg/50"
+              }`
+            }
           >
-            <svg
-              className="h-5 w-5"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={1.5}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9"
-              />
-            </svg>
-            <span>Logout</span>
-          </button>
+            <Settings size={20} />
+            <span>Settings</span>
+          </NavLink>
         </div>
       </aside>
     </>
+  );
+}
+
+/** Individual nav item (internal link or external link) */
+function NavItem({ item }: { item: SidebarNavItem }) {
+  if (item.externalUrl) {
+    return (
+      <button
+        onClick={() => window.open(item.externalUrl, "_blank")}
+        className="flex items-center gap-2.5 w-full px-3 py-2 rounded-md text-sm text-sidebar-text hover:bg-sidebar-active-bg/50 transition-colors"
+      >
+        <span className="text-sidebar-muted">{item.icon}</span>
+        <span className="flex-1 text-left">{item.label}</span>
+        <ArrowUpRight size={14} className="text-sidebar-muted" />
+      </button>
+    );
+  }
+
+  return (
+    <NavLink
+      to={item.path!}
+      end={item.path === ROUTES.NEW}
+      className={({ isActive }) =>
+        `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
+          isActive
+            ? "bg-sidebar-active-bg text-white"
+            : "text-sidebar-text hover:bg-sidebar-active-bg/50"
+        }`
+      }
+    >
+      <span className="text-sidebar-muted">{item.icon}</span>
+      <span className="flex-1">{item.label}</span>
+      {item.badge?.type === "count" && (
+        <Badge variant="count" value={item.badge.value} />
+      )}
+      {item.badge?.type === "soon" && <Badge variant="soon" />}
+    </NavLink>
   );
 }

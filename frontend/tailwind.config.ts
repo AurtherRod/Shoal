@@ -14,7 +14,14 @@ export default {
           DEFAULT: 'oklch(var(--color-surface) / <alpha-value>)',
           elevated: 'oklch(var(--color-surface-elevated) / <alpha-value>)',
         },
-        sidebar: 'oklch(var(--color-sidebar) / <alpha-value>)',
+        sidebar: {
+          DEFAULT: 'oklch(var(--color-sidebar) / <alpha-value>)',
+          bg: 'var(--color-sidebar-bg)',
+          text: 'var(--color-sidebar-text)',
+          muted: 'var(--color-sidebar-muted)',
+          'active-bg': 'var(--color-sidebar-active-bg)',
+          border: 'var(--color-sidebar-border)',
+        },
         content: {
           primary: 'oklch(var(--color-content-primary) / <alpha-value>)',
           secondary: 'oklch(var(--color-content-secondary) / <alpha-value>)',
@@ -38,6 +45,15 @@ export default {
           warning: 'oklch(var(--color-status-warning) / <alpha-value>)',
           error: 'oklch(var(--color-status-error) / <alpha-value>)',
           info: 'oklch(var(--color-status-info) / <alpha-value>)',
+        },
+        badge: {
+          live: 'var(--color-badge-live)',
+          failed: 'var(--color-badge-failed)',
+          configuring: 'var(--color-badge-configuring)',
+          soon: 'var(--color-badge-soon)',
+        },
+        card: {
+          border: 'var(--card-border)',
         },
       },
       fontFamily: {
@@ -74,12 +90,16 @@ export default {
         '3xl': '1.375rem',
         '4xl': '1.75rem',
         '5xl': '2rem',
+        card: 'var(--card-radius)',
       },
       spacing: {
         '18': '4.5rem',
         '88': '22rem',
         '112': '28rem',
         '128': '32rem',
+        'card-padding': 'var(--card-padding)',
+        'sidebar-w': '256px',
+        'topbar-h': '64px',
       },
       animation: {
         'fade-in': 'fadeIn 0.2s ease-out',

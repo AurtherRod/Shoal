@@ -881,7 +881,7 @@ function ActionButton({ action }: { action: AgentAction }) {
   if (action.type === "navigate")
     return (
       <Link
-        to={action.url || ROUTES.CATALOG}
+        to={action.url || ROUTES.LITE_CATALOG}
         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-accent/10 text-accent hover:bg-accent/20 transition-colors"
       >
         <svg

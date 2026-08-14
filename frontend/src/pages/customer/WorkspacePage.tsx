@@ -68,7 +68,7 @@ export default function WorkspacePage() {
 
   const handleViewLogs = useCallback(
     (appId: string) => {
-      navigate(ROUTES.APP_DETAIL(appId));
+      navigate(`/installed/apps/${appId}`);
     },
     [navigate],
   );
@@ -101,7 +101,7 @@ export default function WorkspacePage() {
   }, []);
 
   const handleNavigateToCatalog = useCallback(() => {
-    navigate(ROUTES.CATALOG);
+    navigate(ROUTES.LITE_CATALOG);
   }, [navigate]);
 
   if (isLoading && !workspace) {

@@ -134,7 +134,7 @@ export default function DashboardPage() {
           </p>
         </div>
         <Link
-          to={ROUTES.CATALOG}
+          to={ROUTES.LITE_CATALOG}
           className="px-4 py-2 rounded-full bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors shadow-sm"
         >
           Deploy App
@@ -278,7 +278,7 @@ export default function DashboardPage() {
               Deployed Apps
             </h3>
             <Link
-              to={ROUTES.WORKSPACE}
+              to={ROUTES.INSTALLED}
               className="text-xs text-accent font-medium hover:underline"
             >
               Manage →
@@ -445,7 +445,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 function AppRow({ app }: { app: AppInstance }) {
   return (
     <Link
-      to={ROUTES.APP_DETAIL(app.id)}
+      to={`/installed/apps/${app.id}`}
       className="flex items-center gap-3 py-3 hover:bg-bg-secondary/50 -mx-2 px-2 rounded-lg transition-colors"
     >
       <span

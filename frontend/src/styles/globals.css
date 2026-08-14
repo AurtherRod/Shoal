@@ -56,6 +56,24 @@
   /* Elevation */
   --elevation-shadow: 14.5% 0.002 286;
   --elevation-blur: 0.08;
+
+  /* Dark sidebar — always dark regardless of light/dark mode */
+  --color-sidebar-bg: #0f0a1e;
+  --color-sidebar-text: #f1f0f3;
+  --color-sidebar-muted: #8b839c;
+  --color-sidebar-active-bg: #1e1735;
+  --color-sidebar-border: #2a2240;
+
+  /* Badge colors */
+  --color-badge-live: #22c55e;
+  --color-badge-failed: #ef4444;
+  --color-badge-configuring: #f59e0b;
+  --color-badge-soon: #9ca3af;
+
+  /* Card styling tokens */
+  --card-border: #e5e7eb;
+  --card-radius: 12px;
+  --card-padding: 20px;
 }
 
 .dark {
@@ -102,6 +120,9 @@
   /* Elevation */
   --elevation-shadow: 0% 0 0;
   --elevation-blur: 0.3;
+
+  /* Card styling tokens (dark mode) */
+  --card-border: #374151;
 }
 
 @layer base {
@@ -169,5 +190,16 @@
       oklch(var(--color-bg-primary)) 0%,
       oklch(var(--color-bg-secondary)) 100%
     );
+  }
+
+  /* Icon sizing utilities */
+  .icon-sm {
+    width: 16px;
+    height: 16px;
+  }
+
+  .icon-md {
+    width: 20px;
+    height: 20px;
   }
 }

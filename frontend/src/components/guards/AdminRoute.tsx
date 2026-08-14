@@ -6,7 +6,7 @@ export function AdminRoute() {
   const user = useAuthStore((s) => s.user);
 
   if (!user || user.role !== "admin") {
-    return <Navigate to={ROUTES.DASHBOARD} replace />;
+    return <Navigate to={ROUTES.NEW} replace />;
   }
 
   return <Outlet />;

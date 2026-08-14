@@ -58,7 +58,7 @@ export default function AppDetailPage() {
   }, [loadLogs]);
 
   const handleBack = useCallback(() => {
-    navigate(ROUTES.WORKSPACE);
+    navigate(ROUTES.INSTALLED);
   }, [navigate]);
 
   const hasLogs =

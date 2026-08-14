@@ -77,7 +77,7 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await login(email, password);
-      navigate(ROUTES.DASHBOARD);
+      navigate(ROUTES.NEW);
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 401) {
         setFormError("Invalid email or password");

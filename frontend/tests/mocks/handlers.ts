@@ -15,16 +15,22 @@ export const mockCatalogApps = [
   {
     app_name: 'Chatwoot',
     description: 'Customer support tool',
+    long_description: 'Full-featured customer support platform',
     memory_mb: 256,
     docker_image: 'chatwoot/chatwoot',
     image_tag: 'latest',
+    logo_url: '',
+    category: 'Support',
   },
   {
     app_name: 'Twenty',
     description: 'CRM platform',
+    long_description: 'Open-source CRM platform',
     memory_mb: 512,
     docker_image: 'twentycrm/twenty',
     image_tag: 'v0.10',
+    logo_url: '',
+    category: 'Sales',
   },
 ];
 

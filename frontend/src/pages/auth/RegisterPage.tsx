@@ -70,7 +70,7 @@ export default function RegisterPage() {
     setIsLoading(true);
     try {
       await register(email, password);
-      navigate(ROUTES.DASHBOARD);
+      navigate(ROUTES.NEW);
     } catch (error: unknown) {
       if (error instanceof ApiClientError && error.status === 409) {
         setGeneralError(ERROR_MESSAGES.CONFLICT_EMAIL);
