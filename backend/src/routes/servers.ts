@@ -21,6 +21,7 @@ import { HetznerConnector } from '../connectors/hetznerConnector';
 import { ProvisioningService } from '../services/provisioningService';
 import { BootstrapService } from '../services/bootstrapService';
 import { ServerStatusService } from '../services/serverStatusService';
+import { createWorkspace } from '../services/workspaceService';
 import {
   ValidationError,
   ForbiddenError,
@@ -160,11 +161,8 @@ export async function approveUser(userId: string, serverTypeOverride?: string): 
 
     // Create workspace — if this fails, don't proceed with provisioning (Req 8.7)
     try {
-      const wsResult = await query(
-        'INSERT INTO workspaces (user_id, slug) VALUES ($1, $2) RETURNING id',
-        [userId, slug],
-      );
-      workspaceId = wsResult.rows[0].id;
+      const wsResult = await createWorkspace(userId, slug);
+      workspaceId = wsResult.id;
     } catch (error) {
       // Workspace creation failed — preserve "pending_approval" status
       const message = error instanceof Error ? error.message : String(error);

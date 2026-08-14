@@ -214,6 +214,13 @@ export async function deployApp(workspaceId: string, appName: string): Promise<D
           `NODE_OPTIONS=--max-old-space-size=${Math.floor(catalogEntry.memory_mb * 0.8)}`,
           'N8N_RUNNERS_ENABLED=false',
           'GENERIC_TIMEZONE=UTC',
+          // n8n derives webhook/editor URLs from these; without them it advertises
+          // its in-container port (5678) rather than the mapped host port.
+          'N8N_HOST=localhost',
+          'N8N_PROTOCOL=http',
+          `N8N_EDITOR_BASE_URL=http://localhost:${localPort}/`,
+          `WEBHOOK_URL=http://localhost:${localPort}/`,
+          'N8N_SECURE_COOKIE=false',
         ],
         ghost: [
           'database__client=sqlite3',

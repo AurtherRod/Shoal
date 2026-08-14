@@ -249,11 +249,17 @@ export class SSHDeployService {
         'stirling-pdf': '/configs',
         changedetection: '/config',
         pairdrop: '/config',
+        // n8n keeps workflows, credentials and its encryption key here. Without a
+        // volume, active webhooks are lost whenever the container is recreated.
+        n8n: '/home/node/.n8n',
       };
+      // Apps whose container process runs as a non-root uid and therefore needs the
+      // host bind mount pre-owned.
+      const volumeOwnedByUid1000 = new Set(['ghost', 'n8n']);
       const volumeTarget = volumeTargets[app.app_name];
       const volumeFlag = volumeTarget ? `-v ${volumePath}:${volumeTarget}` : '';
       const prepareVolume = volumeTarget
-        ? `mkdir -p ${volumePath}${isGhost ? ` && chown 1000:1000 ${volumePath}` : ''} && `
+        ? `mkdir -p ${volumePath}${volumeOwnedByUid1000.has(app.app_name) ? ` && chown 1000:1000 ${volumePath}` : ''} && `
         : '';
 
       const runtimeEnv: Record<string, string> = {};
@@ -271,6 +277,24 @@ export class SSHDeployService {
         runtimeEnv.LD_CSRF_TRUSTED_ORIGINS = accessLink;
       } else if (app.app_name === 'vaultwarden') {
         runtimeEnv.DOMAIN = accessLink;
+      } else if (app.app_name === 'n8n') {
+        // n8n builds webhook, editor and OAuth callback URLs from N8N_PROTOCOL +
+        // N8N_HOST + N8N_PORT. Behind Traefik those default to http://localhost:5678,
+        // so the public URL has to be declared explicitly. WEBHOOK_URL and
+        // N8N_EDITOR_BASE_URL override the generated URLs outright.
+        const publicUrl = new URL(accessLink);
+        Object.assign(runtimeEnv, {
+          N8N_HOST: publicUrl.hostname,
+          N8N_PROTOCOL: publicUrl.protocol.replace(':', ''),
+          N8N_PORT: String(applicationPort),
+          N8N_EDITOR_BASE_URL: `${publicUrl.origin}/`,
+          WEBHOOK_URL: `${publicUrl.origin}/`,
+          // Traefik terminates TLS and forwards over http; trust one proxy hop so
+          // n8n reads X-Forwarded-Proto instead of assuming an insecure connection.
+          N8N_PROXY_HOPS: '1',
+          N8N_SECURE_COOKIE: publicUrl.protocol === 'https:' ? 'true' : 'false',
+          GENERIC_TIMEZONE: 'UTC',
+        });
       }
 
       const mergedEnv = { ...(app.default_env || {}), ...runtimeEnv };

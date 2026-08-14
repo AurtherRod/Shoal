@@ -20,8 +20,8 @@ FROM node:20-alpine AS backend-builder
 
 WORKDIR /app
 
-COPY backend/package.json backend/package-lock.json ./
-RUN npm ci --ignore-scripts
+COPY backend/package.json ./
+RUN npm install --ignore-scripts
 
 COPY backend/tsconfig.json ./
 COPY backend/src/ ./src/
@@ -36,8 +36,11 @@ WORKDIR /app
 ENV NODE_ENV=production
 
 # Install production dependencies
-COPY backend/package.json backend/package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+COPY backend/package.json ./
+RUN npm install --omit=dev && npm cache clean --force
+
+# Install openssh-client for SSH-based server bootstrapping and deployments
+RUN apk add --no-cache openssh-client
 
 # Copy compiled backend
 COPY --from=backend-builder /app/dist ./dist

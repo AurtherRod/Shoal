@@ -18,6 +18,9 @@ import { getMemoryStatus } from './services/memoryService';
 
 const app = express();
 
+// Trust one proxy hop (Traefik) so X-Forwarded-For is used for rate limiting
+app.set('trust proxy', 1);
+
 // --- Middleware order: Helmet → CORS → Logger → Rate limit → JSON parser → Auth (selective) → Routes → Error handler ---
 
 // 1. Security headers
