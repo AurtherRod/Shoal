@@ -51,7 +51,7 @@ export function MemoryPoolPopover({
   return (
     <div
       ref={popoverRef}
-      className="absolute bg-white rounded-xl shadow-elevated p-5 border border-gray-200 min-w-[320px] animate-fade-in animate-slide-down z-50"
+      className="absolute right-0 top-full mt-2 bg-white rounded-xl shadow-elevated p-5 border border-gray-200 min-w-[320px] animate-fade-in animate-slide-down z-50"
       role="dialog"
       aria-label="Memory Pool Status"
     >

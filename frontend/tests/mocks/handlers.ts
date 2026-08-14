@@ -133,4 +133,21 @@ export const handlers = [
   http.get('/api/health', () => {
     return HttpResponse.json(mockHealth);
   }),
+
+  // Credits
+  http.get('/api/workspaces/:wsId/credits', () => {
+    return HttpResponse.json({
+      balance: 9500,
+      daily_used: 3,
+      daily_limit: 10,
+      plan_total: 22000,
+      bonus_total: 500,
+      reset_time: null,
+    });
+  }),
+
+  // Credit activity
+  http.get('/api/workspaces/:wsId/credits/activity', () => {
+    return HttpResponse.json([]);
+  }),
 ];

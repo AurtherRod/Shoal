@@ -4,6 +4,7 @@ import { PillButton } from "@/components/ui/PillButton";
 import { CategoryFilter } from "@/components/ui/CategoryFilter";
 import { AppCard } from "@/components/ui/AppCard";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { useNotificationStore } from "@/stores/notificationStore";
 import { filterAppsByName, groupByCategory } from "@/lib/utils";
 import { apiClient } from "@/lib/apiClient";
 import { API } from "@/lib/constants";
@@ -166,12 +167,17 @@ export default function LiteCatalogPage() {
             return next;
           });
         }, 1500);
-      } catch {
+      } catch (err) {
         // Remove from deploying on error
         setDeployingApps((prev) => {
           const next = { ...prev };
           delete next[appName];
           return next;
+        });
+        useNotificationStore.getState().addToast({
+          type: "error",
+          message:
+            err instanceof Error ? err.message : `Failed to deploy ${appName}`,
         });
       }
     },

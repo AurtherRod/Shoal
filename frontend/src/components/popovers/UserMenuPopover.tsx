@@ -53,7 +53,7 @@ export function UserMenuPopover({
   return (
     <div
       ref={popoverRef}
-      className="absolute bg-white rounded-xl shadow-elevated border border-gray-200 min-w-[240px] p-4 animate-fade-in animate-slide-down z-50"
+      className="absolute right-0 top-full mt-2 bg-white rounded-xl shadow-elevated border border-gray-200 min-w-[240px] p-4 animate-fade-in animate-slide-down z-50"
     >
       {/* User info section */}
       <div className="pb-3 border-b border-gray-100">

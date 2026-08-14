@@ -38,12 +38,6 @@ interface SidebarSection {
   items: SidebarNavItem[];
 }
 
-// External links
-const EXTERNAL_LINKS = {
-  OPENCAP: "https://opencap.co",
-  POSTIZ: "https://postiz.com",
-};
-
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -104,20 +98,14 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     },
     {
       title: "QUICK OPEN",
-      items: [
-        {
-          label: "OpenCap",
-          externalUrl: EXTERNAL_LINKS.OPENCAP,
+      items: apps
+        .filter((a) => a.status === "running" && a.subdomain_url)
+        .map((a) => ({
+          label: a.app_name,
+          externalUrl: a.subdomain_url!,
           icon: <LayoutGrid size={20} />,
-          badge: { type: "external" },
-        },
-        {
-          label: "Postiz",
-          externalUrl: EXTERNAL_LINKS.POSTIZ,
-          icon: <LayoutGrid size={20} />,
-          badge: { type: "external" },
-        },
-      ],
+          badge: { type: "external" as const },
+        })),
     },
   ];
 
@@ -134,12 +122,6 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       icon: <Layers size={20} />,
       badge:
         mediumCount > 0 ? { type: "count", value: mediumCount } : undefined,
-    },
-    {
-      label: "Postiz",
-      externalUrl: EXTERNAL_LINKS.POSTIZ,
-      icon: <LayoutGrid size={20} />,
-      badge: { type: "external" },
     },
   ];
 
@@ -167,12 +149,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       >
         {/* Branding */}
         <div className="flex items-center gap-2 px-5 pt-6 pb-4">
-          <img
-            src="/shoal-logo.png"
-            alt="Shoal"
-            className="h-6 w-auto object-contain"
-          />
-          <span className="text-white font-semibold text-base tracking-tight">
+          <span className="text-white font-semibold text-lg tracking-tight">
             SHOAL.AI
           </span>
         </div>

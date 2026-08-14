@@ -1,11 +1,22 @@
 import { Outlet } from "react-router-dom";
+import { useEffect } from "react";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { useUIStore } from "@/stores/uiStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 import ErrorBoundary from "@/components/ErrorBoundary";
 
 export function NavigationShell() {
   const { sidebarOpen, toggleSidebar, closeSidebar } = useUIStore();
+  const fetchWorkspace = useWorkspaceStore((s) => s.fetchWorkspace);
+  const workspace = useWorkspaceStore((s) => s.workspace);
+
+  // Fetch workspace data on mount (ensures all child pages have data)
+  useEffect(() => {
+    if (!workspace) {
+      fetchWorkspace();
+    }
+  }, [workspace, fetchWorkspace]);
 
   return (
     <div className="flex h-screen">

@@ -189,8 +189,11 @@ describe("Installed Apps Page: view apps", () => {
     render(<TestApp initialRoute="/installed" />);
 
     await waitFor(() => {
-      expect(screen.getByText("Chatwoot")).toBeInTheDocument();
-      expect(screen.getByText("Twenty")).toBeInTheDocument();
+      // Look for app names within the main content area (not sidebar)
+      const main = document.querySelector("main");
+      expect(main).not.toBeNull();
+      expect(main!.textContent).toContain("Chatwoot");
+      expect(main!.textContent).toContain("Twenty");
     });
   });
 
