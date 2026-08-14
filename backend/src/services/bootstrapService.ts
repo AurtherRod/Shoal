@@ -9,6 +9,7 @@
  */
 
 import { execFile } from 'child_process';
+import { homedir } from 'os';
 import { env } from '../config/env';
 
 export interface BootstrapResult {
@@ -44,11 +45,12 @@ export function defaultSshExecutor(
   timeoutMs: number,
 ): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
+    const keyPath = `${homedir()}/.ssh/${sshKeyName}`;
     const args = [
       '-o', 'StrictHostKeyChecking=no',
       '-o', 'UserKnownHostsFile=/dev/null',
       '-o', `ConnectTimeout=${Math.ceil(SSH_CONNECT_TIMEOUT_MS / 1000)}`,
-      '-i', `~/.ssh/${sshKeyName}`,
+      '-i', keyPath,
       `root@${ipv4Address}`,
       command,
     ];

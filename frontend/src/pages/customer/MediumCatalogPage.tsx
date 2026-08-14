@@ -137,7 +137,13 @@ export default function MediumCatalogPage() {
   );
 
   const handleDeploy = async (appName: string) => {
-    if (!workspace) return;
+    if (!workspace) {
+      addToast({
+        type: "error",
+        message: "Workspace not loaded yet. Please wait and try again.",
+      });
+      return;
+    }
     try {
       await deployApp(appName);
       addToast({ type: "success", message: `${appName} deployment started` });

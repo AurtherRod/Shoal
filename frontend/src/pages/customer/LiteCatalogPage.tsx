@@ -124,6 +124,16 @@ export default function LiteCatalogPage() {
   // Handle deploy action
   const handleDeploy = useCallback(
     async (appName: string) => {
+      // Ensure workspace is loaded before attempting deploy
+      const workspace = useWorkspaceStore.getState().workspace;
+      if (!workspace) {
+        useNotificationStore.getState().addToast({
+          type: "error",
+          message: "Workspace not loaded yet. Please wait and try again.",
+        });
+        return;
+      }
+
       // Start deployment with progress tracking
       setDeployingApps((prev) => ({
         ...prev,
@@ -155,6 +165,16 @@ export default function LiteCatalogPage() {
             ...prev,
             [appName]: { progress: 100 },
           }));
+
+          useNotificationStore.getState().addToast({
+            type: "success",
+            message: `${appName} deployed successfully!`,
+          });
+        } else {
+          useNotificationStore.getState().addToast({
+            type: "error",
+            message: `Failed to deploy ${appName}. Please try again.`,
+          });
         }
 
         clearInterval(progressInterval);
