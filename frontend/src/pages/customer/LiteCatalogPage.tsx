@@ -38,6 +38,7 @@ function catalogToApp(entry: CatalogEntry) {
     size: "~250 MB",
     tier: "lite" as const,
     tags: [entry.category],
+    catalogStatus: entry.status,
   };
 }
 
@@ -310,11 +311,17 @@ export default function LiteCatalogPage() {
                 const isInstalled = installedSet.has(app.name);
                 const isDeploying = deployingApps[app.name];
 
-                let status: "available" | "installed" | "deploying";
+                let status:
+                  | "available"
+                  | "installed"
+                  | "deploying"
+                  | "coming-soon";
                 if (isDeploying) {
                   status = "deploying";
                 } else if (isInstalled) {
                   status = "installed";
+                } else if (app.catalogStatus === "coming-soon") {
+                  status = "coming-soon";
                 } else {
                   status = "available";
                 }

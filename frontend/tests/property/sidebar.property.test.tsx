@@ -3,9 +3,23 @@ import * as fc from "fast-check";
 import { render, cleanup } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
-// Mock workspaceStore before importing Sidebar
+// Mock stores before importing Sidebar
 vi.mock("@/stores/workspaceStore", () => ({
   useWorkspaceStore: () => ({ apps: [] }),
+}));
+
+vi.mock("@/stores/uiStore", () => ({
+  useUIStore: (selector: (s: unknown) => unknown) => {
+    const state = { adminMode: false, setAdminMode: () => {} };
+    return selector(state);
+  },
+}));
+
+vi.mock("@/stores/authStore", () => ({
+  useAuthStore: (selector: (s: unknown) => unknown) => {
+    const state = { user: { id: "1", email: "admin@test.com", role: "admin" } };
+    return selector(state);
+  },
 }));
 
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -24,6 +38,7 @@ import { Sidebar } from "@/components/layout/Sidebar";
 const SIDEBAR_NAV_ROUTES = [
   "/new",
   "/installed",
+  "/analytics",
   "/installed/explore",
   "/installed/power",
   "/installed/ai-apps",
@@ -33,8 +48,8 @@ const SIDEBAR_NAV_ROUTES = [
 ] as const;
 
 // Active class applied by NavLink className callback when isActive is true
-const ACTIVE_CLASS = "bg-sidebar-active-bg";
-const ACTIVE_TEXT_CLASS = "text-white";
+const ACTIVE_CLASS = "bg-gray-100";
+const ACTIVE_TEXT_CLASS = "text-gray-900";
 
 /**
  * Determines if a NavLink with a given `to` path should be active for the current route,

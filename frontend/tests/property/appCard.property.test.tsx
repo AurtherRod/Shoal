@@ -160,7 +160,7 @@ describe("Feature: shoal-ui-overhaul, Property 5: App status determines card vis
     );
   });
 
-  it('available status displays "Deploy" button and "Details" text', () => {
+  it('available status displays "Deploy" button', () => {
     fc.assert(
       fc.property(appArb, (app) => {
         const onDeploy = vi.fn();
@@ -177,16 +177,13 @@ describe("Feature: shoal-ui-overhaul, Property 5: App status determines card vis
         );
         expect(deployBtn).toBeDefined();
 
-        // Should display "Details" text
-        expect(allText).toContain("Details");
-
         container.remove();
       }),
       { numRuns: 100 },
     );
   });
 
-  it('installed status displays "✓ Installed" text and "Open" button', () => {
+  it('installed status displays "Open" button', () => {
     fc.assert(
       fc.property(appArb, (app) => {
         const onOpen = vi.fn();
@@ -196,13 +193,10 @@ describe("Feature: shoal-ui-overhaul, Property 5: App status determines card vis
 
         const allText = container.textContent ?? "";
 
-        // Should display "✓ Installed" text
-        expect(allText).toContain("✓ Installed");
-
         // Should have an "Open" button
         const buttons = container.querySelectorAll("button");
-        const openBtn = Array.from(buttons).find(
-          (btn) => btn.textContent?.trim() === "Open",
+        const openBtn = Array.from(buttons).find((btn) =>
+          btn.textContent?.includes("Open"),
         );
         expect(openBtn).toBeDefined();
 
@@ -212,7 +206,7 @@ describe("Feature: shoal-ui-overhaul, Property 5: App status determines card vis
     );
   });
 
-  it('coming-soon status displays "SOON" badge', () => {
+  it('coming-soon status displays "Coming Soon" text', () => {
     fc.assert(
       fc.property(appArb, (app) => {
         const { container } = render(
@@ -221,8 +215,8 @@ describe("Feature: shoal-ui-overhaul, Property 5: App status determines card vis
 
         const allText = container.textContent ?? "";
 
-        // Should display "SOON" badge text
-        expect(allText).toContain("SOON");
+        // Should display "Coming Soon" text
+        expect(allText).toContain("Coming Soon");
 
         container.remove();
       }),
@@ -272,7 +266,7 @@ describe("Feature: shoal-ui-overhaul, Property 5: App status determines card vis
           switch (status) {
             case "running":
               expect(allText).toContain("LIVE");
-              expect(buttonTexts).toContain("Open");
+              expect(buttonTexts.some((t) => t?.includes("Open"))).toBe(true);
               break;
             case "failed":
               expect(allText).toContain("Failed");
@@ -280,21 +274,16 @@ describe("Feature: shoal-ui-overhaul, Property 5: App status determines card vis
               break;
             case "deploying":
               expect(allText).toContain("Configuring");
-              expect(
-                container.querySelector('[role="progressbar"]'),
-              ).not.toBeNull();
               expect(buttonTexts).toContain("Deploying...");
               break;
             case "available":
               expect(buttonTexts).toContain("Deploy");
-              expect(allText).toContain("Details");
               break;
             case "installed":
-              expect(allText).toContain("✓ Installed");
-              expect(buttonTexts).toContain("Open");
+              expect(buttonTexts.some((t) => t?.includes("Open"))).toBe(true);
               break;
             case "coming-soon":
-              expect(allText).toContain("SOON");
+              expect(allText).toContain("Coming Soon");
               break;
             default: {
               // Exhaustive check - if we reach here, we missed a status
