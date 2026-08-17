@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import { PillButton } from "@/components/ui/PillButton";
 import { CategoryFilter } from "@/components/ui/CategoryFilter";
 import { AppCard } from "@/components/ui/AppCard";
+import { AppDetailModal } from "@/components/dialogs/AppDetailModal";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { filterAppsByName, groupByCategory } from "@/lib/utils";
@@ -53,6 +54,7 @@ export default function LiteCatalogPage() {
     "installable",
   );
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedApp, setSelectedApp] = useState<CatalogEntry | null>(null);
   const [activeCategory, setActiveCategory] = useState("All");
   const [deployingApps, setDeployingApps] = useState<
     Record<string, { progress: number }>
@@ -81,11 +83,11 @@ export default function LiteCatalogPage() {
     [apps],
   );
 
-  // Filter catalog to lite-tier apps (memory ≤ 512MB), exclude disabled
+  // Filter catalog to lite-tier apps, exclude disabled
   const liteApps = useMemo(
     () =>
       catalog.filter(
-        (entry) => entry.memory_mb <= 512 && entry.status !== "disabled",
+        (entry) => entry.tier === "lite" && entry.status !== "disabled",
       ),
     [catalog],
   );
@@ -342,6 +344,12 @@ export default function LiteCatalogPage() {
                     progress={isDeploying?.progress}
                     onDeploy={() => handleDeploy(app.name)}
                     onOpen={() => handleOpen(app.name)}
+                    onNameClick={() => {
+                      const entry = catalog.find(
+                        (c) => c.app_name === app.name,
+                      );
+                      if (entry) setSelectedApp(entry);
+                    }}
                   />
                 );
               })}
@@ -365,6 +373,17 @@ export default function LiteCatalogPage() {
             Clear filters
           </button>
         </div>
+      )}
+
+      {/* App Detail Modal */}
+      {selectedApp && (
+        <AppDetailModal
+          app={selectedApp}
+          isOpen={true}
+          onClose={() => setSelectedApp(null)}
+          onDeploy={() => handleDeploy(selectedApp.app_name)}
+          isInstalled={installedSet.has(selectedApp.app_name)}
+        />
       )}
     </div>
   );

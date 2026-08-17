@@ -31,6 +31,7 @@ export interface CatalogEntry {
   logo_url: string;
   category: string;
   status: 'production' | 'coming-soon' | 'disabled';
+  tier: 'lite' | 'medium' | 'ai-studio';
 }
 
 export interface CatalogResponse {

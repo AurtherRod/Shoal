@@ -33,6 +33,7 @@ export interface AppCardProps {
   onDelete?: () => void;
   onSettings?: () => void;
   onPin?: () => void;
+  onNameClick?: () => void;
 }
 
 export function AppCard({
@@ -47,6 +48,7 @@ export function AppCard({
   onDelete,
   onSettings,
   onPin,
+  onNameClick,
 }: AppCardProps) {
   const tierLabel =
     app.tier === "ai-studio"
@@ -83,7 +85,10 @@ export function AppCard({
         {/* Name + badge + description */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <h3 className="text-base font-semibold text-gray-900 truncate">
+            <h3
+              className={`text-base font-semibold text-gray-900 truncate ${onNameClick ? "cursor-pointer hover:text-accent" : ""}`}
+              onClick={onNameClick}
+            >
               {app.name}
             </h3>
             {status === "running" && (

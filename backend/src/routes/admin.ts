@@ -302,7 +302,7 @@ router.get('/workspaces', async (req: Request, res: Response, next: NextFunction
 router.get('/catalog', async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const result = await query(
-      'SELECT app_name, description, memory_mb, docker_image, image_tag, category, status, logo_url FROM app_catalog ORDER BY category, app_name'
+      'SELECT app_name, description, memory_mb, docker_image, image_tag, category, status, tier, logo_url FROM app_catalog ORDER BY category, app_name'
     );
     res.json({ apps: result.rows });
   } catch (err) { next(err); }
@@ -379,7 +379,7 @@ router.put('/catalog/:appName', async (req: Request, res: Response, next: NextFu
  */
 router.post('/catalog', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { app_name, description, memory_mb, docker_image, image_tag, category, status } = req.body;
+    const { app_name, description, memory_mb, docker_image, image_tag, category, status, tier } = req.body;
 
     if (!app_name) throw new ValidationError('app_name is required');
     if (!description) throw new ValidationError('description is required');
@@ -387,8 +387,8 @@ router.post('/catalog', async (req: Request, res: Response, next: NextFunction) 
     if (!docker_image) throw new ValidationError('docker_image is required');
 
     const result = await query(
-      `INSERT INTO app_catalog (app_name, description, memory_mb, docker_image, image_tag, category, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO app_catalog (app_name, description, memory_mb, docker_image, image_tag, category, status, tier)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *`,
       [
         app_name,
@@ -398,6 +398,7 @@ router.post('/catalog', async (req: Request, res: Response, next: NextFunction) 
         image_tag || 'latest',
         category || 'utility',
         status || 'production',
+        tier || 'lite',
       ]
     );
 

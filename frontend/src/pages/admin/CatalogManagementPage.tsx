@@ -220,6 +220,9 @@ export default function CatalogManagementPage() {
                 Category
               </th>
               <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                Tier
+              </th>
+              <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
                 Status
               </th>
               <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
@@ -248,6 +251,19 @@ export default function CatalogManagementPage() {
                 <td className="py-3 px-4">
                   <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded capitalize">
                     {app.category}
+                  </span>
+                </td>
+                <td className="py-3 px-4">
+                  <span
+                    className={`text-xs font-medium px-2 py-0.5 rounded ${
+                      app.tier === "lite"
+                        ? "bg-green-50 text-green-700"
+                        : app.tier === "medium"
+                          ? "bg-blue-50 text-blue-700"
+                          : "bg-purple-50 text-purple-700"
+                    }`}
+                  >
+                    {app.tier === "ai-studio" ? "AI Studio" : app.tier}
                   </span>
                 </td>
                 <td className="py-3 px-4">
@@ -306,6 +322,7 @@ interface AddFormData {
   image_tag: string;
   category: string;
   status: string;
+  tier: string;
 }
 
 function AddAppModal({
@@ -323,6 +340,7 @@ function AddAppModal({
     image_tag: "latest",
     category: "utility",
     status: "production",
+    tier: "lite",
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -427,6 +445,17 @@ function AddAppModal({
                 <option value="production">Production</option>
                 <option value="coming-soon">Coming Soon</option>
                 <option value="disabled">Disabled</option>
+              </select>
+            </Field>
+            <Field label="Tier">
+              <select
+                value={form.tier}
+                onChange={(e) => setForm({ ...form, tier: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent/20"
+              >
+                <option value="lite">Lite</option>
+                <option value="medium">Medium</option>
+                <option value="ai-studio">AI Studio</option>
               </select>
             </Field>
           </div>

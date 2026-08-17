@@ -11,6 +11,7 @@ export interface CatalogEntry {
   logo_url: string;
   category: string;
   status: string;
+  tier: string;
 }
 
 export interface CatalogResponse {
@@ -28,7 +29,7 @@ const TOTAL_APP_BUDGET_MB = 6144;
 export async function getCatalog(): Promise<CatalogResponse> {
   try {
     const [catalogResult, memoryResult] = await Promise.all([
-      query('SELECT app_name, description, long_description, memory_mb, docker_image, image_tag, logo_url, category, status FROM app_catalog ORDER BY app_name'),
+      query('SELECT app_name, description, long_description, memory_mb, docker_image, image_tag, logo_url, category, status, tier FROM app_catalog ORDER BY app_name'),
       query(
         `SELECT COALESCE(SUM(memory_limit_mb), 0) AS used_memory_mb
          FROM app_instances
@@ -46,6 +47,7 @@ export async function getCatalog(): Promise<CatalogResponse> {
       logo_url: row.logo_url || '',
       category: row.category || 'utility',
       status: row.status || 'production',
+      tier: row.tier || 'lite',
     }));
 
     const usedMemoryMb = parseInt(memoryResult.rows[0].used_memory_mb, 10);

@@ -60,10 +60,7 @@ export default function MediumCatalogPage() {
   const mediumApps = useMemo(
     () =>
       catalog.filter(
-        (app) =>
-          app.memory_mb > 512 &&
-          app.memory_mb <= 2048 &&
-          app.status !== "disabled",
+        (app) => app.tier === "medium" && app.status !== "disabled",
       ),
     [catalog],
   );
