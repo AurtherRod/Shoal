@@ -2,15 +2,14 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Search,
   Users,
-  Mail,
-  Sparkles,
-  PauseCircle,
-  Download,
-  UserPlus,
+  Server,
+  ShieldAlert,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import { apiClient } from "@/lib/apiClient";
 import { LoadingState } from "@/components/feedback/LoadingState";
-import type { AdminUser } from "@/types/api";
+import type { AdminUser, AdminUserDetails } from "@/types/api";
 
 interface AdminUsersResponse {
   users: AdminUser[];
@@ -19,28 +18,20 @@ interface AdminUsersResponse {
   limit: number;
 }
 
-type AccessFilter =
-  | "all"
-  | "waiting"
-  | "invite-sent"
-  | "granted"
-  | "paused"
-  | "deactivated";
-type PeriodFilter = "all-time" | "this-week" | "this-month";
-
 interface AdminStats {
   totalUsers: number;
-  waiting: number;
-  earlyAccess: number;
-  paused: number;
+  withWorkspace: number;
+  admins: number;
+  disabled: number;
 }
 
 export default function OverviewPage() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [accessFilter, setAccessFilter] = useState<AccessFilter>("all");
-  const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("all-time");
+  const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
+  const [userDetails, setUserDetails] = useState<AdminUserDetails | null>(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -60,49 +51,88 @@ export default function OverviewPage() {
     fetchUsers();
   }, [fetchUsers]);
 
-  // Compute stats
+  // Compute stats from actual data
   const stats: AdminStats = useMemo(
     () => ({
       totalUsers: users.length,
-      waiting: users.filter((u) => !u.role || u.role === "user").length,
-      earlyAccess: users.filter(
-        (u) => u.role === "admin" || u.workspace_count > 0,
-      ).length,
-      paused: 0,
+      withWorkspace: users.filter((u) => u.workspace_slug !== null).length,
+      admins: users.filter((u) => u.role === "admin").length,
+      disabled: users.filter((u) => u.is_disabled).length,
     }),
     [users],
   );
 
-  // Filter users
+  // Client-side search filter
   const filteredUsers = useMemo(() => {
-    let filtered = users;
-
-    // Search
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      filtered = filtered.filter(
-        (u) =>
-          u.email.toLowerCase().includes(q) ||
-          (u.name && u.name.toLowerCase().includes(q)),
-      );
-    }
-
-    return filtered;
+    if (!searchQuery) return users;
+    const q = searchQuery.toLowerCase();
+    return users.filter((u) => u.email.toLowerCase().includes(q));
   }, [users, searchQuery]);
 
-  const handleInvite = async (userId: string) => {
+  const handleRowClick = async (user: AdminUser) => {
+    if (expandedUserId === user.id) {
+      setExpandedUserId(null);
+      setUserDetails(null);
+      return;
+    }
+
+    setExpandedUserId(user.id);
+    setUserDetails(null);
+    setDetailsLoading(true);
+
     try {
-      await apiClient.post(`/api/admin/users/${userId}/invite`);
-      fetchUsers();
+      const details = await apiClient.get<AdminUserDetails>(
+        `/api/admin/users/${user.id}/details`,
+      );
+      setUserDetails(details);
+    } catch {
+      setUserDetails({
+        workspace_slug: user.workspace_slug,
+        apps: [],
+        total_memory_mb: 0,
+        server: null,
+      });
+    } finally {
+      setDetailsLoading(false);
+    }
+  };
+
+  const handleDisable = async (userId: string) => {
+    try {
+      await apiClient.post(`/api/admin/users/${userId}/disable`);
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, is_disabled: true } : u)),
+      );
     } catch {
       /* ignore */
     }
   };
 
-  const handleDeactivate = async (userId: string) => {
+  const handleEnable = async (userId: string) => {
+    try {
+      await apiClient.post(`/api/admin/users/${userId}/enable`);
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, is_disabled: false } : u)),
+      );
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const handleDelete = async (userId: string) => {
+    if (
+      !window.confirm(
+        "Permanently delete this user and all their data? This cannot be undone.",
+      )
+    )
+      return;
     try {
       await apiClient.delete(`/api/admin/users/${userId}`);
-      fetchUsers();
+      setUsers((prev) => prev.filter((u) => u.id !== userId));
+      if (expandedUserId === userId) {
+        setExpandedUserId(null);
+        setUserDetails(null);
+      }
     } catch {
       /* ignore */
     }
@@ -111,270 +141,109 @@ export default function OverviewPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold text-gray-900">Admin</h1>
+        <h1 className="text-2xl font-bold text-gray-900">Admin Overview</h1>
         <LoadingState variant="skeleton" count={6} />
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-full gap-0">
-      {/* Left sidebar tabs */}
-      <div className="w-56 pr-6 border-r border-gray-100 flex-shrink-0">
-        <p className="text-[10px] uppercase tracking-wider text-gray-400 font-medium">
-          Early Access
+    <div className="space-y-6">
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">Admin Overview</h1>
+        <p className="text-sm text-gray-500 mt-1">
+          Manage users, view workspace status, and control access.
         </p>
-        <h2 className="text-lg font-bold text-gray-900 mb-4">Admin</h2>
-
-        <nav className="space-y-1">
-          <SidebarTab
-            active
-            label="All users"
-            desc="Accounts + applicants · pause / deactivate / credits"
-          />
-          <SidebarTab label="Waiting list" desc="Pipeline, waiting & invited" />
-          <SidebarTab
-            label="Early access"
-            desc="In-product cohort · plan & credits"
-          />
-          <SidebarTab label="Referrals" desc="Share → verify → join" />
-          <SidebarTab label="Emails" desc="Delivery log & broadcast" />
-          <SidebarTab label="Insights" desc="Funnels & ops health" />
-        </nav>
       </div>
 
-      {/* Main content */}
-      <div className="flex-1 pl-6">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">All users</h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Every registered account and early-access applicant. Pause,
-              deactivate, credits, and plan in one CRM.
-            </p>
+      {/* Stats cards */}
+      <div className="grid grid-cols-4 gap-4">
+        <StatCard
+          icon={<Users size={20} />}
+          value={stats.totalUsers}
+          label="Total users"
+        />
+        <StatCard
+          icon={<Server size={20} />}
+          value={stats.withWorkspace}
+          label="With workspace"
+        />
+        <StatCard
+          icon={<ShieldAlert size={20} />}
+          value={stats.admins}
+          label="Admins"
+        />
+        <StatCard
+          icon={<Users size={20} />}
+          value={stats.disabled}
+          label="Disabled"
+        />
+      </div>
+
+      {/* Search */}
+      <div className="relative max-w-md">
+        <Search
+          size={16}
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+        />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search by email..."
+          className="w-full pl-9 pr-4 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent"
+        />
+      </div>
+
+      {/* Users table */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-gray-50 border-b border-gray-200">
+              <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider w-8" />
+              <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                Email
+              </th>
+              <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                Role
+              </th>
+              <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                Workspace
+              </th>
+              <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                Status
+              </th>
+              <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                Registered
+              </th>
+              <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                Actions
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredUsers.map((user) => (
+              <UserRow
+                key={user.id}
+                user={user}
+                isExpanded={expandedUserId === user.id}
+                userDetails={expandedUserId === user.id ? userDetails : null}
+                detailsLoading={expandedUserId === user.id && detailsLoading}
+                onRowClick={handleRowClick}
+                onDisable={handleDisable}
+                onEnable={handleEnable}
+                onDelete={handleDelete}
+              />
+            ))}
+          </tbody>
+        </table>
+
+        {filteredUsers.length === 0 && (
+          <div className="py-12 text-center text-gray-400 text-sm">
+            No users found.
           </div>
-          <div className="flex items-center gap-2">
-            <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50">
-              <UserPlus size={14} />
-              Invite next 5
-            </button>
-            <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-600 hover:bg-gray-50">
-              <Download size={14} />
-              Export
-            </button>
-          </div>
-        </div>
-
-        {/* Stats cards */}
-        <div className="grid grid-cols-4 gap-4 mb-6">
-          <StatCard
-            icon={<Users size={20} />}
-            value={stats.totalUsers}
-            label="All users"
-          />
-          <StatCard
-            icon={<Mail size={20} />}
-            value={stats.waiting}
-            label="Waiting"
-          />
-          <StatCard
-            icon={<Sparkles size={20} />}
-            value={stats.earlyAccess}
-            label="Early access"
-          />
-          <StatCard
-            icon={<PauseCircle size={20} />}
-            value={stats.paused}
-            label="Paused"
-          />
-        </div>
-
-        {/* Search + filters */}
-        <div className="mb-4">
-          <div className="relative max-w-md">
-            <Search
-              size={16}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-            />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search name or email"
-              className="w-full pl-9 pr-4 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent"
-            />
-          </div>
-        </div>
-
-        {/* Filter pills */}
-        <div className="flex items-center gap-6 mb-4">
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-gray-400 uppercase tracking-wider">
-              Access
-            </span>
-            <FilterPill
-              active={accessFilter === "all"}
-              onClick={() => setAccessFilter("all")}
-            >
-              All
-            </FilterPill>
-            <FilterPill
-              active={accessFilter === "waiting"}
-              onClick={() => setAccessFilter("waiting")}
-            >
-              Waiting
-            </FilterPill>
-            <FilterPill
-              active={accessFilter === "invite-sent"}
-              onClick={() => setAccessFilter("invite-sent")}
-            >
-              Invite sent
-            </FilterPill>
-            <FilterPill
-              active={accessFilter === "granted"}
-              onClick={() => setAccessFilter("granted")}
-            >
-              Granted
-            </FilterPill>
-            <FilterPill
-              active={accessFilter === "paused"}
-              onClick={() => setAccessFilter("paused")}
-            >
-              Paused
-            </FilterPill>
-            <FilterPill
-              active={accessFilter === "deactivated"}
-              onClick={() => setAccessFilter("deactivated")}
-            >
-              Deactivated
-            </FilterPill>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 mb-6">
-          <span className="text-xs text-gray-400 uppercase tracking-wider">
-            Period
-          </span>
-          <FilterPill
-            active={periodFilter === "all-time"}
-            onClick={() => setPeriodFilter("all-time")}
-          >
-            All time
-          </FilterPill>
-          <FilterPill
-            active={periodFilter === "this-week"}
-            onClick={() => setPeriodFilter("this-week")}
-          >
-            This week
-          </FilterPill>
-          <FilterPill
-            active={periodFilter === "this-month"}
-            onClick={() => setPeriodFilter("this-month")}
-          >
-            This month
-          </FilterPill>
-        </div>
-
-        {/* Users table */}
-        <div className="border border-gray-200 rounded-xl overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-gray-50 border-b border-gray-200">
-                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
-                  Person
-                </th>
-                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
-                  Access
-                </th>
-                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
-                  Admin
-                </th>
-                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
-                  Plan
-                </th>
-                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
-                  Apps
-                </th>
-                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
-                  Last Active
-                </th>
-                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
-                  Joined
-                </th>
-                <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredUsers.map((user) => (
-                <tr
-                  key={user.id}
-                  className="border-b border-gray-100 last:border-b-0 hover:bg-gray-50"
-                >
-                  <td className="py-3 px-4">
-                    <div>
-                      <p className="font-medium text-gray-900">
-                        {user.name || user.email.split("@")[0]}
-                      </p>
-                      <p className="text-xs text-gray-500">{user.email}</p>
-                      {user.workspace_count > 0 && (
-                        <p className="text-[10px] text-gray-400">Has account</p>
-                      )}
-                    </div>
-                  </td>
-                  <td className="py-3 px-4">
-                    <span
-                      className={`text-xs font-medium px-2 py-0.5 rounded ${
-                        user.workspace_count > 0
-                          ? "text-green-700 bg-green-50"
-                          : "text-amber-700 bg-amber-50"
-                      }`}
-                    >
-                      {user.workspace_count > 0 ? "Granted" : "Waiting"}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-gray-500">
-                    {user.role === "admin" ? "✓" : "·"}
-                  </td>
-                  <td className="py-3 px-4 text-gray-500">
-                    {user.workspace_count > 0 ? "Free" : "·"}
-                  </td>
-                  <td className="py-3 px-4 text-gray-500">
-                    {user.app_count > 0 ? `${user.app_count} req` : "·"}
-                  </td>
-                  <td className="py-3 px-4 text-gray-500">
-                    {formatRelativeDate(user.last_login ?? null)}
-                  </td>
-                  <td className="py-3 px-4 text-gray-500">
-                    {formatDate(user.created_at)}
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="flex items-center gap-1">
-                      <ActionButton label="View" onClick={() => {}} />
-                      <ActionButton
-                        label="Invite"
-                        onClick={() => handleInvite(user.id)}
-                      />
-                      <ActionButton
-                        label="Deactivate"
-                        onClick={() => handleDeactivate(user.id)}
-                        variant="danger"
-                      />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {filteredUsers.length === 0 && (
-            <div className="py-12 text-center text-gray-400 text-sm">
-              No users found.
-            </div>
-          )}
-        </div>
+        )}
       </div>
     </div>
   );
@@ -382,24 +251,273 @@ export default function OverviewPage() {
 
 // --- Sub-components ---
 
-function SidebarTab({
-  active,
-  label,
-  desc,
+function UserRow({
+  user,
+  isExpanded,
+  userDetails,
+  detailsLoading,
+  onRowClick,
+  onDisable,
+  onEnable,
+  onDelete,
 }: {
-  active?: boolean;
-  label: string;
-  desc: string;
+  user: AdminUser;
+  isExpanded: boolean;
+  userDetails: AdminUserDetails | null;
+  detailsLoading: boolean;
+  onRowClick: (user: AdminUser) => void;
+  onDisable: (userId: string) => void;
+  onEnable: (userId: string) => void;
+  onDelete: (userId: string) => void;
 }) {
   return (
-    <button
-      className={`block w-full text-left px-3 py-2.5 rounded-lg transition-colors ${
-        active ? "bg-gray-100 text-gray-900" : "text-gray-600 hover:bg-gray-50"
-      }`}
+    <>
+      <tr
+        className="border-b border-gray-100 last:border-b-0 hover:bg-gray-50 cursor-pointer"
+        onClick={() => onRowClick(user)}
+      >
+        <td className="py-3 px-4 text-gray-400">
+          {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        </td>
+        <td className="py-3 px-4">
+          <p className="font-medium text-gray-900">{user.email}</p>
+        </td>
+        <td className="py-3 px-4 text-gray-600">
+          {user.role === "admin" ? (
+            <span className="text-xs font-medium px-2 py-0.5 rounded bg-purple-50 text-purple-700">
+              Admin
+            </span>
+          ) : (
+            <span className="text-xs text-gray-500">User</span>
+          )}
+        </td>
+        <td className="py-3 px-4 text-gray-600">
+          {user.workspace_slug ? (
+            <span className="text-xs font-medium px-2 py-0.5 rounded bg-green-50 text-green-700">
+              {user.workspace_slug}
+            </span>
+          ) : (
+            <span className="text-xs text-gray-400">None</span>
+          )}
+        </td>
+        <td className="py-3 px-4">
+          {user.is_disabled ? (
+            <span className="text-xs font-medium px-2 py-0.5 rounded bg-red-50 text-red-700">
+              Disabled
+            </span>
+          ) : (
+            <span className="text-xs font-medium px-2 py-0.5 rounded bg-green-50 text-green-700">
+              Active
+            </span>
+          )}
+        </td>
+        <td className="py-3 px-4 text-gray-500">
+          {formatDate(user.registered_at)}
+        </td>
+        <td className="py-3 px-4">
+          <div
+            className="flex items-center gap-1"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ActionButton label="View" onClick={() => onRowClick(user)} />
+            {user.is_disabled ? (
+              <ActionButton label="Enable" onClick={() => onEnable(user.id)} />
+            ) : (
+              <ActionButton
+                label="Disable"
+                onClick={() => onDisable(user.id)}
+                variant="warning"
+              />
+            )}
+            <ActionButton
+              label="Delete"
+              onClick={() => onDelete(user.id)}
+              variant="danger"
+            />
+          </div>
+        </td>
+      </tr>
+
+      {/* Expanded details row */}
+      {isExpanded && (
+        <tr className="bg-gray-50/50">
+          <td colSpan={7} className="px-4 py-4">
+            <ExpandedDetails
+              user={user}
+              details={userDetails}
+              isLoading={detailsLoading}
+            />
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+function ExpandedDetails({
+  user,
+  details,
+  isLoading,
+}: {
+  user: AdminUser;
+  details: AdminUserDetails | null;
+  isLoading: boolean;
+}) {
+  if (isLoading) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-gray-500 py-2">
+        <svg
+          className="animate-spin h-4 w-4 text-gray-400"
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <circle
+            className="opacity-25"
+            cx="12"
+            cy="12"
+            r="10"
+            stroke="currentColor"
+            strokeWidth="4"
+          />
+          <path
+            className="opacity-75"
+            fill="currentColor"
+            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+          />
+        </svg>
+        Loading details...
+      </div>
+    );
+  }
+
+  if (!details) return null;
+
+  return (
+    <div className="space-y-4 pl-8">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1">
+            Workspace
+          </p>
+          <p className="text-sm text-gray-900">
+            {details.workspace_slug ?? "No workspace"}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1">
+            Total Memory
+          </p>
+          <p className="text-sm text-gray-900">{details.total_memory_mb} MB</p>
+        </div>
+        <div>
+          <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-1">
+            Deployed Apps
+          </p>
+          <p className="text-sm text-gray-900">{details.apps.length}</p>
+        </div>
+      </div>
+
+      {/* Server info */}
+      {details.server && (
+        <div>
+          <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-2">
+            Server
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm">
+            <div>
+              <span className="text-gray-500">Name:</span>{" "}
+              <span className="text-gray-900">
+                {details.server.server_name}
+              </span>
+            </div>
+            <div>
+              <span className="text-gray-500">Type:</span>{" "}
+              <span className="text-gray-900">
+                {details.server.server_type}
+              </span>
+            </div>
+            <div>
+              <span className="text-gray-500">IP:</span>{" "}
+              <span className="text-gray-900">
+                {details.server.ipv4_address ?? "—"}
+              </span>
+            </div>
+            <div>
+              <span className="text-gray-500">Status:</span>{" "}
+              <span className="text-gray-900">{details.server.status}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Apps list */}
+      {details.apps.length > 0 && (
+        <div>
+          <p className="text-xs font-medium text-gray-400 uppercase tracking-wide mb-2">
+            Apps
+          </p>
+          <div className="rounded-lg border border-gray-200 overflow-hidden">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-gray-50 border-b border-gray-200">
+                  <th className="text-left px-4 py-2 font-medium text-gray-500 text-xs">
+                    App
+                  </th>
+                  <th className="text-left px-4 py-2 font-medium text-gray-500 text-xs">
+                    Status
+                  </th>
+                  <th className="text-right px-4 py-2 font-medium text-gray-500 text-xs">
+                    Memory
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {details.apps.map((app) => (
+                  <tr
+                    key={app.app_name}
+                    className="border-b border-gray-100 last:border-0"
+                  >
+                    <td className="px-4 py-2 text-gray-900">{app.app_name}</td>
+                    <td className="px-4 py-2">
+                      <AppStatusBadge status={app.status} />
+                    </td>
+                    <td className="px-4 py-2 text-right text-gray-500">
+                      {app.memory_limit_mb} MB
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {details.apps.length === 0 && user.workspace_slug && (
+        <p className="text-sm text-gray-400">
+          No apps deployed in this workspace.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function AppStatusBadge({ status }: { status: string }) {
+  const styles: Record<string, string> = {
+    running: "bg-green-50 text-green-700",
+    stopped: "bg-amber-50 text-amber-700",
+    error: "bg-red-50 text-red-700",
+    deploying: "bg-blue-50 text-blue-700",
+    "removal-pending": "bg-gray-100 text-gray-500",
+  };
+
+  return (
+    <span
+      className={`text-xs font-medium px-2 py-0.5 rounded ${styles[status] ?? "bg-gray-100 text-gray-500"}`}
     >
-      <p className={`text-sm ${active ? "font-medium" : ""}`}>{label}</p>
-      <p className="text-[11px] text-gray-400 mt-0.5">{desc}</p>
-    </button>
+      {status}
+    </span>
   );
 }
 
@@ -421,27 +539,6 @@ function StatCard({
   );
 }
 
-function FilterPill({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
-        active ? "bg-accent text-white" : "text-gray-600 hover:bg-gray-100"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
 function ActionButton({
   label,
   onClick,
@@ -449,39 +546,30 @@ function ActionButton({
 }: {
   label: string;
   onClick: () => void;
-  variant?: "danger";
+  variant?: "danger" | "warning";
 }) {
+  const variantClasses =
+    variant === "danger"
+      ? "border-red-200 text-red-600 hover:bg-red-50"
+      : variant === "warning"
+        ? "border-amber-200 text-amber-600 hover:bg-amber-50"
+        : "border-gray-200 text-gray-600 hover:bg-gray-50";
+
   return (
     <button
       onClick={onClick}
-      className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
-        variant === "danger"
-          ? "border-red-200 text-red-600 hover:bg-red-50"
-          : "border-gray-200 text-gray-600 hover:bg-gray-50"
-      }`}
+      className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${variantClasses}`}
     >
       {label}
     </button>
   );
 }
 
-function formatRelativeDate(dateStr: string | null): string {
-  if (!dateStr) return "·";
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays}d ago`;
-  return `${Math.floor(diffDays / 7)}w ago`;
-}
-
 function formatDate(dateStr: string): string {
   try {
     return new Date(dateStr).toLocaleDateString("en-GB", {
       day: "2-digit",
-      month: "2-digit",
+      month: "short",
       year: "numeric",
     });
   } catch {

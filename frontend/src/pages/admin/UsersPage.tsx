@@ -9,33 +9,13 @@ import { EmptyState } from "@/components/feedback/EmptyState";
 import { ConfirmDialog } from "@/components/dialogs/ConfirmDialog";
 import { apiClient } from "@/lib/apiClient";
 import { CONFIG } from "@/lib/constants";
-import type { AdminUser, AppInstance } from "@/types/api";
+import type { AdminUser, AdminUserDetails } from "@/types/api";
 
 interface AdminUsersResponse {
   users: AdminUser[];
   total: number;
   page: number;
   limit: number;
-}
-
-interface ServerInfo {
-  id: string;
-  hetzner_server_id: number | null;
-  server_name: string;
-  ipv4_address: string | null;
-  ipv6_address: string | null;
-  server_type: string;
-  status: string;
-  location: string;
-  error_output: string | null;
-  created_at: string;
-}
-
-interface UserDetails {
-  workspace_slug: string | null;
-  apps: Pick<AppInstance, "app_name" | "status" | "memory_limit_mb">[];
-  total_memory_mb: number;
-  server: ServerInfo | null;
 }
 
 export default function UsersPage() {
@@ -51,7 +31,7 @@ export default function UsersPage() {
 
   // Expanded row
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
-  const [userDetails, setUserDetails] = useState<UserDetails | null>(null);
+  const [userDetails, setUserDetails] = useState<AdminUserDetails | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
 
   // Disable user dialog
@@ -109,7 +89,7 @@ export default function UsersPage() {
     setDetailsLoading(true);
 
     try {
-      const details = await apiClient.get<UserDetails>(
+      const details = await apiClient.get<AdminUserDetails>(
         `/api/admin/users/${user.id}/details`,
       );
       setUserDetails(details);
@@ -343,7 +323,7 @@ export default function UsersPage() {
 interface UserRowProps {
   user: AdminUser;
   isExpanded: boolean;
-  userDetails: UserDetails | null;
+  userDetails: AdminUserDetails | null;
   detailsLoading: boolean;
   onRowClick: (user: AdminUser) => void;
   onDisableClick: (e: React.MouseEvent, user: AdminUser) => void;
@@ -466,7 +446,7 @@ function UserRow({
 
 interface ExpandedUserDetailsProps {
   user: AdminUser;
-  details: UserDetails | null;
+  details: AdminUserDetails | null;
   isLoading: boolean;
 }
 

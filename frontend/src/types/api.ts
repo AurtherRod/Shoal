@@ -140,15 +140,28 @@ export interface Toast {
 export interface AdminUser {
   id: string;
   email: string;
-  name?: string;
-  role?: string;
+  role: string | null;
   registered_at: string;
-  created_at: string;
-  last_login?: string | null;
   workspace_slug: string | null;
-  workspace_count: number;
-  app_count: number;
   is_disabled: boolean;
+}
+
+export interface AdminUserDetails {
+  workspace_slug: string | null;
+  apps: { app_name: string; status: string; memory_limit_mb: number }[];
+  total_memory_mb: number;
+  server: {
+    id: string;
+    hetzner_server_id: number | null;
+    server_name: string;
+    ipv4_address: string | null;
+    ipv6_address: string | null;
+    server_type: string;
+    status: string;
+    location: string;
+    error_output: string | null;
+    created_at: string;
+  } | null;
 }
 
 export interface AuditEvent {
