@@ -13,6 +13,7 @@ const RegisterPage = lazy(() => import("./pages/auth/RegisterPage"));
 
 // Lazy-loaded page components — Customer (new routes)
 const NewPage = lazy(() => import("./pages/customer/NewPage"));
+const AnalyticsPage = lazy(() => import("./pages/customer/AnalyticsPage"));
 const InstalledAppsPage = lazy(
   () => import("./pages/customer/InstalledAppsPage"),
 );
@@ -68,6 +69,9 @@ function App() {
 
               {/* Chat / Agent page */}
               <Route path={ROUTES.NEW} element={<NewPage />} />
+
+              {/* Analytics dashboard */}
+              <Route path="/analytics" element={<AnalyticsPage />} />
 
               {/* Installed apps */}
               <Route path={ROUTES.INSTALLED} element={<InstalledAppsPage />} />

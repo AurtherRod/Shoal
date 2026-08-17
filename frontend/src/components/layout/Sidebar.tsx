@@ -11,6 +11,7 @@ import {
   Plus,
   Boxes,
   LayoutGrid,
+  BarChart3,
 } from "lucide-react";
 import { ROUTES } from "@/lib/constants";
 import { Badge } from "@/components/ui/Badge";
@@ -73,6 +74,11 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             installedCount > 0
               ? { type: "count", value: installedCount }
               : undefined,
+        },
+        {
+          label: "Analytics",
+          path: "/analytics",
+          icon: <BarChart3 size={20} />,
         },
       ],
     },
