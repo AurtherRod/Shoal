@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { apiClient } from "@/lib/apiClient";
 import { LoadingState } from "@/components/feedback/LoadingState";
+import { AdminAnalytics } from "./AdminAnalytics";
 import type { AdminUser, AdminUserDetails } from "@/types/api";
 
 interface AdminUsersResponse {
@@ -180,6 +181,9 @@ export default function OverviewPage() {
           label="Disabled"
         />
       </div>
+
+      {/* Analytics Charts */}
+      <AdminAnalytics users={users} />
 
       {/* Search */}
       <div className="relative max-w-md">
