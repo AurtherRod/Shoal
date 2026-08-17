@@ -1,4 +1,4 @@
-import { X, Server, Tag, Layers } from "lucide-react";
+import { X } from "lucide-react";
 import type { CatalogEntry } from "@/types/api";
 
 interface AppDetailModalProps {
@@ -88,33 +88,24 @@ export function AppDetailModal({
         </div>
 
         {/* Details grid */}
-        <div className="grid grid-cols-3 gap-4 mb-6 p-4 bg-gray-50 rounded-xl">
-          <div className="flex items-center gap-2">
-            <Server size={14} className="text-gray-400" />
-            <div>
-              <p className="text-xs text-gray-400">Memory</p>
-              <p className="text-sm font-medium text-gray-900">
-                {app.memory_mb} MB
-              </p>
-            </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 p-4 bg-gray-50 rounded-xl">
+          <div>
+            <p className="text-xs text-gray-400 mb-0.5">Memory</p>
+            <p className="text-sm font-medium text-gray-900">
+              {app.memory_mb} MB
+            </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Tag size={14} className="text-gray-400" />
-            <div>
-              <p className="text-xs text-gray-400">Image</p>
-              <p className="text-sm font-medium text-gray-900 truncate">
-                {app.docker_image}
-              </p>
-            </div>
+          <div>
+            <p className="text-xs text-gray-400 mb-0.5">Category</p>
+            <p className="text-sm font-medium text-gray-900 capitalize">
+              {app.category}
+            </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Layers size={14} className="text-gray-400" />
-            <div>
-              <p className="text-xs text-gray-400">Tag</p>
-              <p className="text-sm font-medium text-gray-900">
-                {app.image_tag}
-              </p>
-            </div>
+          <div className="sm:col-span-2">
+            <p className="text-xs text-gray-400 mb-0.5">Docker Image</p>
+            <p className="text-sm font-medium text-gray-900 break-all">
+              {app.docker_image}:{app.image_tag}
+            </p>
           </div>
         </div>
 
