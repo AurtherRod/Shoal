@@ -30,6 +30,7 @@ export interface CatalogEntry {
   image_tag: string;
   logo_url: string;
   category: string;
+  status: 'production' | 'coming-soon' | 'disabled';
 }
 
 export interface CatalogResponse {

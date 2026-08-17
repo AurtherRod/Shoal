@@ -305,4 +305,84 @@ router.get('/workspaces', async (req: Request, res: Response, next: NextFunction
   } catch (err) { next(err); }
 });
 
+// ============ CATALOG MANAGEMENT ============
+
+/**
+ * GET /api/admin/catalog
+ * List all catalog entries with status for management
+ */
+router.get('/catalog', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const result = await query(
+      'SELECT app_name, description, memory_mb, docker_image, image_tag, category, status, logo_url FROM app_catalog ORDER BY category, app_name'
+    );
+    res.json({ apps: result.rows });
+  } catch (err) { next(err); }
+});
+
+/**
+ * PUT /api/admin/catalog/:appName/status
+ * Update app catalog status (production, coming-soon, disabled)
+ */
+router.put('/catalog/:appName/status', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { appName } = req.params;
+    const { status } = req.body;
+
+    const validStatuses = ['production', 'coming-soon', 'disabled'];
+    if (!status || !validStatuses.includes(status)) {
+      throw new ValidationError(`Status must be one of: ${validStatuses.join(', ')}`, { field: 'status' });
+    }
+
+    const result = await query(
+      'UPDATE app_catalog SET status = $1 WHERE app_name = $2 RETURNING app_name, status',
+      [status, appName]
+    );
+
+    if (result.rows.length === 0) {
+      throw new ValidationError('App not found in catalog', { field: 'appName' });
+    }
+
+    res.json(result.rows[0]);
+  } catch (err) { next(err); }
+});
+
+/**
+ * PUT /api/admin/catalog/:appName
+ * Update app catalog entry details
+ */
+router.put('/catalog/:appName', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { appName } = req.params;
+    const { description, memory_mb, docker_image, image_tag, category, status } = req.body;
+
+    const updates: string[] = [];
+    const values: unknown[] = [];
+    let paramIndex = 1;
+
+    if (description !== undefined) { updates.push(`description = $${paramIndex++}`); values.push(description); }
+    if (memory_mb !== undefined) { updates.push(`memory_mb = $${paramIndex++}`); values.push(memory_mb); }
+    if (docker_image !== undefined) { updates.push(`docker_image = $${paramIndex++}`); values.push(docker_image); }
+    if (image_tag !== undefined) { updates.push(`image_tag = $${paramIndex++}`); values.push(image_tag); }
+    if (category !== undefined) { updates.push(`category = $${paramIndex++}`); values.push(category); }
+    if (status !== undefined) { updates.push(`status = $${paramIndex++}`); values.push(status); }
+
+    if (updates.length === 0) {
+      throw new ValidationError('No fields to update');
+    }
+
+    values.push(appName);
+    const result = await query(
+      `UPDATE app_catalog SET ${updates.join(', ')} WHERE app_name = $${paramIndex} RETURNING *`,
+      values
+    );
+
+    if (result.rows.length === 0) {
+      throw new ValidationError('App not found in catalog', { field: 'appName' });
+    }
+
+    res.json(result.rows[0]);
+  } catch (err) { next(err); }
+});
+
 export default router;

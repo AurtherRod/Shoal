@@ -56,9 +56,15 @@ export default function MediumCatalogPage() {
     fetchCatalog();
   }, [fetchCatalog]);
 
-  // Filter catalog entries to medium tier (memory > 512 MB and <= 2048 MB)
+  // Filter catalog entries to medium tier (memory > 512 MB and <= 2048 MB), exclude disabled
   const mediumApps = useMemo(
-    () => catalog.filter((app) => app.memory_mb > 512 && app.memory_mb <= 2048),
+    () =>
+      catalog.filter(
+        (app) =>
+          app.memory_mb > 512 &&
+          app.memory_mb <= 2048 &&
+          app.status !== "disabled",
+      ),
     [catalog],
   );
 
@@ -242,7 +248,13 @@ export default function MediumCatalogPage() {
                       tier: "medium",
                       tags: [original.category],
                     }}
-                    status={installed ? "installed" : "available"}
+                    status={
+                      installed
+                        ? "installed"
+                        : original.status === "coming-soon"
+                          ? "coming-soon"
+                          : "available"
+                    }
                     onDeploy={() => handleDeploy(original.app_name)}
                     onOpen={() => handleOpen(original)}
                   />

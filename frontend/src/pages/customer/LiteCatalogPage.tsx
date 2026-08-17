@@ -80,9 +80,12 @@ export default function LiteCatalogPage() {
     [apps],
   );
 
-  // Filter catalog to lite-tier apps (memory ≤ 512MB)
+  // Filter catalog to lite-tier apps (memory ≤ 512MB), exclude disabled
   const liteApps = useMemo(
-    () => catalog.filter((entry) => entry.memory_mb <= 512),
+    () =>
+      catalog.filter(
+        (entry) => entry.memory_mb <= 512 && entry.status !== "disabled",
+      ),
     [catalog],
   );
 

@@ -1,75 +1,38 @@
-import { useState, useEffect, useCallback } from "react";
-import { Card } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { LoadingState } from "@/components/feedback/LoadingState";
-import { ErrorState } from "@/components/feedback/ErrorState";
-import { EmptyState } from "@/components/feedback/EmptyState";
-import { ConfirmDialog } from "@/components/dialogs/ConfirmDialog";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { Search, Package } from "lucide-react";
 import { apiClient } from "@/lib/apiClient";
-import { API } from "@/lib/constants";
-import { validateCatalogEntry } from "@/lib/validators";
 import { useNotificationStore } from "@/stores/notificationStore";
-import type { CatalogEntry, CatalogResponse } from "@/types/api";
+import { LoadingState } from "@/components/feedback/LoadingState";
+import type { CatalogEntry } from "@/types/api";
 
-interface AddFormState {
-  app_name: string;
-  description: string;
-  memory_mb: string;
-  docker_image: string;
-  image_tag: string;
-}
-
-const EMPTY_FORM: AddFormState = {
-  app_name: "",
-  description: "",
-  memory_mb: "",
-  docker_image: "",
-  image_tag: "",
-};
-
-interface EditState {
-  description: string;
-  memory_mb: string;
-  docker_image: string;
-  image_tag: string;
-}
+type StatusFilter = "all" | "production" | "coming-soon" | "disabled";
 
 export default function CatalogManagementPage() {
+  const [apps, setApps] = useState<CatalogEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const addToast = useNotificationStore((s) => s.addToast);
 
-  // Catalog entries state
-  const [entries, setEntries] = useState<CatalogEntry[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  // Add form state
-  const [addForm, setAddForm] = useState<AddFormState>(EMPTY_FORM);
-  const [addErrors, setAddErrors] = useState<Record<string, string>>({});
-  const [isAdding, setIsAdding] = useState(false);
-
-  // Inline edit state
-  const [editingApp, setEditingApp] = useState<string | null>(null);
-  const [editState, setEditState] = useState<EditState | null>(null);
-  const [editErrors, setEditErrors] = useState<Record<string, string>>({});
-  const [isSaving, setIsSaving] = useState(false);
-
-  // Delete state
-  const [deleteTarget, setDeleteTarget] = useState<CatalogEntry | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
-
   const fetchCatalog = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+    setLoading(true);
     try {
-      const data = await apiClient.get<CatalogResponse>(API.CATALOG);
-      setEntries(data.apps);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load catalog entries",
+      const response = await apiClient.get<{ apps: CatalogEntry[] }>(
+        "/api/admin/catalog",
       );
+      setApps(response.apps);
+    } catch {
+      // Fallback to public catalog if admin endpoint doesn't exist
+      try {
+        const response = await apiClient.get<{ apps: CatalogEntry[] }>(
+          "/api/catalog",
+        );
+        setApps(response.apps);
+      } catch {
+        setApps([]);
+      }
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   }, []);
 
@@ -77,463 +40,261 @@ export default function CatalogManagementPage() {
     fetchCatalog();
   }, [fetchCatalog]);
 
-  // --- Add Form Handlers ---
+  // Filter apps
+  const filteredApps = useMemo(() => {
+    let filtered = apps;
 
-  const handleAddInputChange = (field: keyof AddFormState, value: string) => {
-    setAddForm((prev) => ({ ...prev, [field]: value }));
-    // Clear error for the field being edited
-    if (addErrors[field]) {
-      setAddErrors((prev) => {
-        const next = { ...prev };
-        delete next[field];
-        return next;
-      });
-    }
-  };
-
-  const handleAddSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    const memoryValue = parseInt(addForm.memory_mb, 10);
-    const entry = {
-      app_name: addForm.app_name,
-      description: addForm.description,
-      memory_mb: isNaN(memoryValue) ? 0 : memoryValue,
-      docker_image: addForm.docker_image,
-      image_tag: addForm.image_tag,
-    };
-
-    const validation = validateCatalogEntry(entry);
-    if (!validation.valid) {
-      setAddErrors(validation.errors);
-      return;
+    if (statusFilter !== "all") {
+      filtered = filtered.filter((a) => a.status === statusFilter);
     }
 
-    setIsAdding(true);
-    try {
-      const created = await apiClient.post<CatalogEntry>(API.CATALOG, entry);
-      setEntries((prev) => [...prev, created]);
-      setAddForm(EMPTY_FORM);
-      setAddErrors({});
-      addToast({
-        type: "success",
-        message: `App "${entry.app_name}" added to catalog`,
-      });
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to add catalog entry";
-      addToast({ type: "error", message: `Create failed: ${message}` });
-    } finally {
-      setIsAdding(false);
-    }
-  };
-
-  // --- Edit Handlers ---
-
-  const startEdit = (entry: CatalogEntry) => {
-    setEditingApp(entry.app_name);
-    setEditState({
-      description: entry.description,
-      memory_mb: String(entry.memory_mb),
-      docker_image: entry.docker_image,
-      image_tag: entry.image_tag,
-    });
-    setEditErrors({});
-  };
-
-  const cancelEdit = () => {
-    setEditingApp(null);
-    setEditState(null);
-    setEditErrors({});
-  };
-
-  const handleEditChange = (field: keyof EditState, value: string) => {
-    setEditState((prev) => (prev ? { ...prev, [field]: value } : prev));
-    if (editErrors[field]) {
-      setEditErrors((prev) => {
-        const next = { ...prev };
-        delete next[field];
-        return next;
-      });
-    }
-  };
-
-  const handleEditSave = async () => {
-    if (!editingApp || !editState) return;
-
-    const memoryValue = parseInt(editState.memory_mb, 10);
-    const entry = {
-      app_name: editingApp,
-      description: editState.description,
-      memory_mb: isNaN(memoryValue) ? 0 : memoryValue,
-      docker_image: editState.docker_image,
-      image_tag: editState.image_tag,
-    };
-
-    const validation = validateCatalogEntry(entry);
-    if (!validation.valid) {
-      // Only show errors for editable fields
-      const relevantErrors: Record<string, string> = {};
-      if (validation.errors.description)
-        relevantErrors.description = validation.errors.description;
-      if (validation.errors.memory_mb)
-        relevantErrors.memory_mb = validation.errors.memory_mb;
-      if (validation.errors.docker_image)
-        relevantErrors.docker_image = validation.errors.docker_image;
-      if (validation.errors.image_tag)
-        relevantErrors.image_tag = validation.errors.image_tag;
-      setEditErrors(relevantErrors);
-      return;
-    }
-
-    setIsSaving(true);
-    try {
-      const updated = await apiClient.put<CatalogEntry>(
-        `${API.CATALOG}/${encodeURIComponent(editingApp)}`,
-        {
-          description: editState.description,
-          memory_mb: memoryValue,
-          docker_image: editState.docker_image,
-          image_tag: editState.image_tag,
-        },
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      filtered = filtered.filter(
+        (a) =>
+          a.app_name.toLowerCase().includes(q) ||
+          a.description.toLowerCase().includes(q),
       );
-      setEntries((prev) =>
-        prev.map((e) => (e.app_name === editingApp ? updated : e)),
-      );
-      cancelEdit();
-      addToast({ type: "success", message: `App "${editingApp}" updated` });
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to update catalog entry";
-      addToast({ type: "error", message: `Update failed: ${message}` });
-    } finally {
-      setIsSaving(false);
     }
-  };
 
-  // --- Delete Handlers ---
+    return filtered;
+  }, [apps, statusFilter, searchQuery]);
 
-  const handleDeleteClick = (entry: CatalogEntry) => {
-    setDeleteTarget(entry);
-  };
-
-  const handleDeleteConfirm = async () => {
-    if (!deleteTarget) return;
-
-    setIsDeleting(true);
-    try {
-      await apiClient.delete(
-        `${API.CATALOG}/${encodeURIComponent(deleteTarget.app_name)}`,
-      );
-      setEntries((prev) =>
-        prev.filter((e) => e.app_name !== deleteTarget.app_name),
-      );
-      addToast({
-        type: "success",
-        message: `App "${deleteTarget.app_name}" removed from catalog`,
-      });
-      setDeleteTarget(null);
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Failed to delete catalog entry";
-      addToast({ type: "error", message: `Delete failed: ${message}` });
-      setDeleteTarget(null);
-    } finally {
-      setIsDeleting(false);
-    }
-  };
-
-  const handleDeleteCancel = () => {
-    setDeleteTarget(null);
-  };
-
-  return (
-    <div className="space-y-6">
-      <h1 className="text-heading-1 text-content-primary">
-        App Catalog Management
-      </h1>
-
-      {/* Add App Form */}
-      <Card>
-        <h2 className="text-lg font-semibold text-content-primary mb-4">
-          Add New App
-        </h2>
-        <form onSubmit={handleAddSubmit} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <Input
-              label="App Name"
-              placeholder="e.g. chatwoot"
-              value={addForm.app_name}
-              onChange={(e) => handleAddInputChange("app_name", e.target.value)}
-              error={addErrors.app_name}
-              aria-label="App name"
-            />
-            <Input
-              label="Description"
-              placeholder="e.g. Customer support platform"
-              value={addForm.description}
-              onChange={(e) =>
-                handleAddInputChange("description", e.target.value)
-              }
-              error={addErrors.description}
-              aria-label="Description"
-            />
-            <Input
-              label="Memory (MB)"
-              placeholder="e.g. 512"
-              type="number"
-              min="1"
-              value={addForm.memory_mb}
-              onChange={(e) =>
-                handleAddInputChange("memory_mb", e.target.value)
-              }
-              error={addErrors.memory_mb}
-              aria-label="Memory in megabytes"
-            />
-            <Input
-              label="Docker Image"
-              placeholder="e.g. chatwoot/chatwoot"
-              value={addForm.docker_image}
-              onChange={(e) =>
-                handleAddInputChange("docker_image", e.target.value)
-              }
-              error={addErrors.docker_image}
-              aria-label="Docker image"
-            />
-            <Input
-              label="Image Tag"
-              placeholder="e.g. v3.5.0"
-              value={addForm.image_tag}
-              onChange={(e) =>
-                handleAddInputChange("image_tag", e.target.value)
-              }
-              error={addErrors.image_tag}
-              aria-label="Image tag"
-            />
-          </div>
-          <div className="flex justify-end">
-            <Button type="submit" loading={isAdding} disabled={isAdding}>
-              Add App
-            </Button>
-          </div>
-        </form>
-      </Card>
-
-      {/* Loading */}
-      {isLoading && <LoadingState variant="spinner" />}
-
-      {/* Error */}
-      {!isLoading && error && (
-        <ErrorState message={error} onRetry={fetchCatalog} />
-      )}
-
-      {/* Empty state */}
-      {!isLoading && !error && entries.length === 0 && (
-        <EmptyState
-          title="No catalog entries"
-          description="Add your first app to the catalog using the form above."
-        />
-      )}
-
-      {/* Catalog entries table */}
-      {!isLoading && !error && entries.length > 0 && (
-        <Card className="overflow-hidden p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm" role="table">
-              <thead>
-                <tr className="border-b border-border bg-surface-elevated/50">
-                  <th className="text-left px-6 py-3 font-medium text-content-secondary">
-                    App Name
-                  </th>
-                  <th className="text-left px-6 py-3 font-medium text-content-secondary">
-                    Description
-                  </th>
-                  <th className="text-left px-6 py-3 font-medium text-content-secondary">
-                    Memory (MB)
-                  </th>
-                  <th className="text-left px-6 py-3 font-medium text-content-secondary">
-                    Docker Image
-                  </th>
-                  <th className="text-left px-6 py-3 font-medium text-content-secondary">
-                    Image Tag
-                  </th>
-                  <th className="text-right px-6 py-3 font-medium text-content-secondary">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.map((entry) => (
-                  <CatalogRow
-                    key={entry.app_name}
-                    entry={entry}
-                    isEditing={editingApp === entry.app_name}
-                    editState={editingApp === entry.app_name ? editState : null}
-                    editErrors={editingApp === entry.app_name ? editErrors : {}}
-                    isSaving={isSaving}
-                    onStartEdit={startEdit}
-                    onCancelEdit={cancelEdit}
-                    onEditChange={handleEditChange}
-                    onEditSave={handleEditSave}
-                    onDelete={handleDeleteClick}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-
-      {/* Delete Confirmation Dialog */}
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        title="Remove Catalog Entry"
-        message={
-          deleteTarget
-            ? `Are you sure you want to remove "${deleteTarget.app_name}" from the catalog? This action cannot be undone.`
-            : ""
-        }
-        confirmLabel="Remove"
-        cancelLabel="Cancel"
-        variant="danger"
-        loading={isDeleting}
-        onConfirm={handleDeleteConfirm}
-        onCancel={handleDeleteCancel}
-      />
-    </div>
+  // Stats
+  const stats = useMemo(
+    () => ({
+      total: apps.length,
+      production: apps.filter((a) => a.status === "production").length,
+      comingSoon: apps.filter((a) => a.status === "coming-soon").length,
+      disabled: apps.filter((a) => a.status === "disabled").length,
+    }),
+    [apps],
   );
-}
 
-// --- CatalogRow sub-component ---
+  const handleStatusChange = async (appName: string, newStatus: string) => {
+    try {
+      await apiClient.put(`/api/admin/catalog/${appName}/status`, {
+        status: newStatus,
+      });
+      setApps((prev) =>
+        prev.map((a) =>
+          a.app_name === appName
+            ? { ...a, status: newStatus as CatalogEntry["status"] }
+            : a,
+        ),
+      );
+      addToast({ type: "success", message: `${appName} → ${newStatus}` });
+    } catch (err) {
+      addToast({
+        type: "error",
+        message: err instanceof Error ? err.message : "Failed to update status",
+      });
+    }
+  };
 
-interface CatalogRowProps {
-  entry: CatalogEntry;
-  isEditing: boolean;
-  editState: EditState | null;
-  editErrors: Record<string, string>;
-  isSaving: boolean;
-  onStartEdit: (entry: CatalogEntry) => void;
-  onCancelEdit: () => void;
-  onEditChange: (field: keyof EditState, value: string) => void;
-  onEditSave: () => void;
-  onDelete: (entry: CatalogEntry) => void;
-}
-
-function CatalogRow({
-  entry,
-  isEditing,
-  editState,
-  editErrors,
-  isSaving,
-  onStartEdit,
-  onCancelEdit,
-  onEditChange,
-  onEditSave,
-  onDelete,
-}: CatalogRowProps) {
-  if (isEditing && editState) {
+  if (loading) {
     return (
-      <tr className="border-b border-border bg-surface-elevated/20" role="row">
-        <td className="px-6 py-3 text-content-primary font-medium">
-          {entry.app_name}
-        </td>
-        <td className="px-6 py-3">
-          <Input
-            value={editState.description}
-            onChange={(e) => onEditChange("description", e.target.value)}
-            error={editErrors.description}
-            aria-label="Edit description"
-          />
-        </td>
-        <td className="px-6 py-3">
-          <Input
-            type="number"
-            min="1"
-            value={editState.memory_mb}
-            onChange={(e) => onEditChange("memory_mb", e.target.value)}
-            error={editErrors.memory_mb}
-            aria-label="Edit memory"
-          />
-        </td>
-        <td className="px-6 py-3">
-          <Input
-            value={editState.docker_image}
-            onChange={(e) => onEditChange("docker_image", e.target.value)}
-            error={editErrors.docker_image}
-            aria-label="Edit docker image"
-          />
-        </td>
-        <td className="px-6 py-3">
-          <Input
-            value={editState.image_tag}
-            onChange={(e) => onEditChange("image_tag", e.target.value)}
-            error={editErrors.image_tag}
-            aria-label="Edit image tag"
-          />
-        </td>
-        <td className="px-6 py-3 text-right">
-          <div className="flex items-center justify-end gap-2">
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={onEditSave}
-              loading={isSaving}
-              disabled={isSaving}
-              aria-label={`Save changes for ${entry.app_name}`}
-            >
-              Save
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onCancelEdit}
-              disabled={isSaving}
-              aria-label="Cancel editing"
-            >
-              Cancel
-            </Button>
-          </div>
-        </td>
-      </tr>
+      <div className="space-y-6">
+        <h1 className="text-2xl font-bold text-gray-900">App Catalog</h1>
+        <LoadingState variant="skeleton" count={6} />
+      </div>
     );
   }
 
   return (
-    <tr
-      className="border-b border-border hover:bg-surface-elevated/30 transition-colors"
-      role="row"
+    <div className="space-y-6">
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">
+          App Catalog Management
+        </h1>
+        <p className="text-sm text-gray-500 mt-1">
+          Manage app lifecycle: production, coming soon, or disabled.{" "}
+          {apps.length} apps in catalog.
+        </p>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-4 gap-4">
+        <StatPill
+          label="Total"
+          value={stats.total}
+          active={statusFilter === "all"}
+          onClick={() => setStatusFilter("all")}
+        />
+        <StatPill
+          label="Production"
+          value={stats.production}
+          color="green"
+          active={statusFilter === "production"}
+          onClick={() => setStatusFilter("production")}
+        />
+        <StatPill
+          label="Coming Soon"
+          value={stats.comingSoon}
+          color="amber"
+          active={statusFilter === "coming-soon"}
+          onClick={() => setStatusFilter("coming-soon")}
+        />
+        <StatPill
+          label="Disabled"
+          value={stats.disabled}
+          color="red"
+          active={statusFilter === "disabled"}
+          onClick={() => setStatusFilter("disabled")}
+        />
+      </div>
+
+      {/* Search */}
+      <div className="relative max-w-md">
+        <Search
+          size={16}
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+        />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search apps..."
+          className="w-full pl-9 pr-4 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent"
+        />
+      </div>
+
+      {/* Table */}
+      <div className="border border-gray-200 rounded-xl overflow-hidden">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-gray-50 border-b border-gray-200">
+              <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                App
+              </th>
+              <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                Docker Image
+              </th>
+              <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                Memory
+              </th>
+              <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                Category
+              </th>
+              <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                Status
+              </th>
+              <th className="text-left py-3 px-4 font-medium text-gray-500 text-xs uppercase tracking-wider">
+                Actions
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredApps.map((app) => (
+              <tr
+                key={app.app_name}
+                className="border-b border-gray-100 last:border-0 hover:bg-gray-50"
+              >
+                <td className="py-3 px-4">
+                  <p className="font-medium text-gray-900">{app.app_name}</p>
+                  <p className="text-xs text-gray-500 truncate max-w-[200px]">
+                    {app.description}
+                  </p>
+                </td>
+                <td className="py-3 px-4">
+                  <code className="text-xs bg-gray-100 px-1.5 py-0.5 rounded text-gray-700">
+                    {app.docker_image}:{app.image_tag}
+                  </code>
+                </td>
+                <td className="py-3 px-4 text-gray-600">{app.memory_mb} MB</td>
+                <td className="py-3 px-4">
+                  <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded capitalize">
+                    {app.category}
+                  </span>
+                </td>
+                <td className="py-3 px-4">
+                  <StatusBadge status={app.status} />
+                </td>
+                <td className="py-3 px-4">
+                  <select
+                    value={app.status}
+                    onChange={(e) =>
+                      handleStatusChange(app.app_name, e.target.value)
+                    }
+                    className="text-xs border border-gray-200 rounded px-2 py-1 bg-white focus:outline-none focus:ring-1 focus:ring-accent"
+                  >
+                    <option value="production">Production</option>
+                    <option value="coming-soon">Coming Soon</option>
+                    <option value="disabled">Disabled</option>
+                  </select>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {filteredApps.length === 0 && (
+          <div className="py-12 text-center">
+            <Package size={32} className="mx-auto text-gray-300 mb-3" />
+            <p className="text-sm text-gray-400">No apps match your filters</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const styles: Record<string, string> = {
+    production: "bg-green-50 text-green-700",
+    "coming-soon": "bg-amber-50 text-amber-700",
+    disabled: "bg-red-50 text-red-700",
+  };
+
+  const labels: Record<string, string> = {
+    production: "Production",
+    "coming-soon": "Coming Soon",
+    disabled: "Disabled",
+  };
+
+  return (
+    <span
+      className={`text-xs font-medium px-2 py-0.5 rounded ${styles[status] ?? "bg-gray-100 text-gray-500"}`}
     >
-      <td className="px-6 py-4 text-content-primary font-medium">
-        {entry.app_name}
-      </td>
-      <td className="px-6 py-4 text-content-secondary">{entry.description}</td>
-      <td className="px-6 py-4 text-content-secondary">{entry.memory_mb}</td>
-      <td className="px-6 py-4 text-content-secondary font-mono text-xs">
-        {entry.docker_image}
-      </td>
-      <td className="px-6 py-4 text-content-secondary font-mono text-xs">
-        {entry.image_tag}
-      </td>
-      <td className="px-6 py-4 text-right">
-        <div className="flex items-center justify-end gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => onStartEdit(entry)}
-            aria-label={`Edit ${entry.app_name}`}
-          >
-            Edit
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={() => onDelete(entry)}
-            aria-label={`Remove ${entry.app_name}`}
-          >
-            Remove
-          </Button>
-        </div>
-      </td>
-    </tr>
+      {labels[status] ?? status}
+    </span>
+  );
+}
+
+function StatPill({
+  label,
+  value,
+  color,
+  active,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  color?: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  const borderColor = active
+    ? "border-accent ring-2 ring-accent/20"
+    : "border-gray-200 hover:border-gray-300";
+
+  const valueColor =
+    color === "green"
+      ? "text-green-600"
+      : color === "amber"
+        ? "text-amber-600"
+        : color === "red"
+          ? "text-red-600"
+          : "text-gray-900";
+
+  return (
+    <button
+      onClick={onClick}
+      className={`border rounded-xl p-4 text-left transition-all ${borderColor}`}
+    >
+      <p className={`text-2xl font-bold ${valueColor}`}>{value}</p>
+      <p className="text-xs text-gray-500 mt-0.5">{label}</p>
+    </button>
   );
 }
