@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { Search, Package } from "lucide-react";
+import { Search, Package, Plus, Trash2, X } from "lucide-react";
 import { apiClient } from "@/lib/apiClient";
 import { useNotificationStore } from "@/stores/notificationStore";
 import { LoadingState } from "@/components/feedback/LoadingState";
@@ -12,6 +12,7 @@ export default function CatalogManagementPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [showAddForm, setShowAddForm] = useState(false);
   const addToast = useNotificationStore((s) => s.addToast);
 
   const fetchCatalog = useCallback(async () => {
@@ -22,7 +23,6 @@ export default function CatalogManagementPage() {
       );
       setApps(response.apps);
     } catch {
-      // Fallback to public catalog if admin endpoint doesn't exist
       try {
         const response = await apiClient.get<{ apps: CatalogEntry[] }>(
           "/api/catalog",
@@ -40,14 +40,11 @@ export default function CatalogManagementPage() {
     fetchCatalog();
   }, [fetchCatalog]);
 
-  // Filter apps
   const filteredApps = useMemo(() => {
     let filtered = apps;
-
     if (statusFilter !== "all") {
       filtered = filtered.filter((a) => a.status === statusFilter);
     }
-
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       filtered = filtered.filter(
@@ -56,11 +53,9 @@ export default function CatalogManagementPage() {
           a.description.toLowerCase().includes(q),
       );
     }
-
     return filtered;
   }, [apps, statusFilter, searchQuery]);
 
-  // Stats
   const stats = useMemo(
     () => ({
       total: apps.length,
@@ -92,6 +87,45 @@ export default function CatalogManagementPage() {
     }
   };
 
+  const handleDelete = async (appName: string) => {
+    if (
+      !window.confirm(
+        `Delete "${appName}" from catalog? This cannot be undone.`,
+      )
+    )
+      return;
+    try {
+      await apiClient.delete(`/api/admin/catalog/${appName}`);
+      setApps((prev) => prev.filter((a) => a.app_name !== appName));
+      addToast({ type: "success", message: `${appName} deleted from catalog` });
+    } catch (err) {
+      addToast({
+        type: "error",
+        message:
+          err instanceof Error
+            ? err.message
+            : "Failed to delete. App may have active instances.",
+      });
+    }
+  };
+
+  const handleAdd = async (data: AddFormData) => {
+    try {
+      await apiClient.post("/api/admin/catalog", data);
+      addToast({
+        type: "success",
+        message: `${data.app_name} added to catalog`,
+      });
+      setShowAddForm(false);
+      fetchCatalog();
+    } catch (err) {
+      addToast({
+        type: "error",
+        message: err instanceof Error ? err.message : "Failed to add app",
+      });
+    }
+  };
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -104,14 +138,22 @@ export default function CatalogManagementPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">
-          App Catalog Management
-        </h1>
-        <p className="text-sm text-gray-500 mt-1">
-          Manage app lifecycle: production, coming soon, or disabled.{" "}
-          {apps.length} apps in catalog.
-        </p>
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">
+            App Catalog Management
+          </h1>
+          <p className="text-sm text-gray-500 mt-1">
+            {apps.length} apps in catalog
+          </p>
+        </div>
+        <button
+          onClick={() => setShowAddForm(true)}
+          className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors"
+        >
+          <Plus size={16} />
+          Add App
+        </button>
       </div>
 
       {/* Stats */}
@@ -209,9 +251,6 @@ export default function CatalogManagementPage() {
                   </span>
                 </td>
                 <td className="py-3 px-4">
-                  <StatusBadge status={app.status} />
-                </td>
-                <td className="py-3 px-4">
                   <select
                     value={app.status}
                     onChange={(e) =>
@@ -223,6 +262,15 @@ export default function CatalogManagementPage() {
                     <option value="coming-soon">Coming Soon</option>
                     <option value="disabled">Disabled</option>
                   </select>
+                </td>
+                <td className="py-3 px-4">
+                  <button
+                    onClick={() => handleDelete(app.app_name)}
+                    className="p-1.5 text-gray-400 hover:text-red-600 rounded hover:bg-red-50 transition-colors"
+                    title="Delete from catalog"
+                  >
+                    <Trash2 size={14} />
+                  </button>
                 </td>
               </tr>
             ))}
@@ -236,29 +284,191 @@ export default function CatalogManagementPage() {
           </div>
         )}
       </div>
+
+      {/* Add App Modal */}
+      {showAddForm && (
+        <AddAppModal
+          onClose={() => setShowAddForm(false)}
+          onSubmit={handleAdd}
+        />
+      )}
     </div>
   );
 }
 
-function StatusBadge({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    production: "bg-green-50 text-green-700",
-    "coming-soon": "bg-amber-50 text-amber-700",
-    disabled: "bg-red-50 text-red-700",
-  };
+// --- Add App Modal ---
 
-  const labels: Record<string, string> = {
-    production: "Production",
-    "coming-soon": "Coming Soon",
-    disabled: "Disabled",
+interface AddFormData {
+  app_name: string;
+  description: string;
+  memory_mb: number;
+  docker_image: string;
+  image_tag: string;
+  category: string;
+  status: string;
+}
+
+function AddAppModal({
+  onClose,
+  onSubmit,
+}: {
+  onClose: () => void;
+  onSubmit: (data: AddFormData) => void;
+}) {
+  const [form, setForm] = useState<AddFormData>({
+    app_name: "",
+    description: "",
+    memory_mb: 256,
+    docker_image: "",
+    image_tag: "latest",
+    category: "utility",
+    status: "production",
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.app_name || !form.docker_image) return;
+    onSubmit(form);
   };
 
   return (
-    <span
-      className={`text-xs font-medium px-2 py-0.5 rounded ${styles[status] ?? "bg-gray-100 text-gray-500"}`}
-    >
-      {labels[status] ?? status}
-    </span>
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div className="relative bg-white rounded-2xl p-6 max-w-lg w-full mx-4 shadow-xl">
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="text-lg font-semibold text-gray-900">
+            Add App to Catalog
+          </h2>
+          <button
+            onClick={onClose}
+            className="p-1 text-gray-400 hover:text-gray-600"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <Field label="App Name (slug)" required>
+            <input
+              type="text"
+              value={form.app_name}
+              onChange={(e) => setForm({ ...form, app_name: e.target.value })}
+              placeholder="my-app"
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent/20"
+            />
+          </Field>
+
+          <Field label="Description" required>
+            <input
+              type="text"
+              value={form.description}
+              onChange={(e) =>
+                setForm({ ...form, description: e.target.value })
+              }
+              placeholder="Short description of the app"
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent/20"
+            />
+          </Field>
+
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Docker Image" required>
+              <input
+                type="text"
+                value={form.docker_image}
+                onChange={(e) =>
+                  setForm({ ...form, docker_image: e.target.value })
+                }
+                placeholder="org/image"
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent/20"
+              />
+            </Field>
+            <Field label="Image Tag">
+              <input
+                type="text"
+                value={form.image_tag}
+                onChange={(e) =>
+                  setForm({ ...form, image_tag: e.target.value })
+                }
+                placeholder="latest"
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent/20"
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-3 gap-4">
+            <Field label="Memory (MB)">
+              <input
+                type="number"
+                value={form.memory_mb}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    memory_mb: parseInt(e.target.value) || 256,
+                  })
+                }
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent/20"
+              />
+            </Field>
+            <Field label="Category">
+              <input
+                type="text"
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                placeholder="utility"
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent/20"
+              />
+            </Field>
+            <Field label="Status">
+              <select
+                value={form.status}
+                onChange={(e) => setForm({ ...form, status: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent/20"
+              >
+                <option value="production">Production</option>
+                <option value="coming-soon">Coming Soon</option>
+                <option value="disabled">Disabled</option>
+              </select>
+            </Field>
+          </div>
+
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-sm text-gray-600 hover:text-gray-900"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!form.app_name || !form.docker_image}
+              className="px-4 py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Add to Catalog
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  required,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <label className="block text-xs font-medium text-gray-600 mb-1">
+        {label} {required && <span className="text-red-500">*</span>}
+      </label>
+      {children}
+    </div>
   );
 }
 
@@ -278,7 +488,6 @@ function StatPill({
   const borderColor = active
     ? "border-accent ring-2 ring-accent/20"
     : "border-gray-200 hover:border-gray-300";
-
   const valueColor =
     color === "green"
       ? "text-green-600"

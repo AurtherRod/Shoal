@@ -373,4 +373,70 @@ router.put('/catalog/:appName', async (req: Request, res: Response, next: NextFu
   } catch (err) { next(err); }
 });
 
+/**
+ * POST /api/admin/catalog
+ * Add a new app to the catalog
+ */
+router.post('/catalog', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { app_name, description, memory_mb, docker_image, image_tag, category, status } = req.body;
+
+    if (!app_name) throw new ValidationError('app_name is required');
+    if (!description) throw new ValidationError('description is required');
+    if (!memory_mb || memory_mb <= 0) throw new ValidationError('memory_mb must be > 0');
+    if (!docker_image) throw new ValidationError('docker_image is required');
+
+    const result = await query(
+      `INSERT INTO app_catalog (app_name, description, memory_mb, docker_image, image_tag, category, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING *`,
+      [
+        app_name,
+        description,
+        memory_mb,
+        docker_image,
+        image_tag || 'latest',
+        category || 'utility',
+        status || 'production',
+      ]
+    );
+
+    res.status(201).json(result.rows[0]);
+  } catch (err) { next(err); }
+});
+
+/**
+ * DELETE /api/admin/catalog/:appName
+ * Remove an app from the catalog (only if no instances exist)
+ */
+router.delete('/catalog/:appName', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { appName } = req.params;
+
+    // Check if any instances reference this app
+    const instanceCheck = await query(
+      'SELECT COUNT(*) as count FROM app_instances WHERE app_name = $1',
+      [appName]
+    );
+
+    if (parseInt(instanceCheck.rows[0].count) > 0) {
+      throw new ValidationError(
+        'Cannot delete: app has active instances. Uninstall all instances first.',
+        { app_name: appName }
+      );
+    }
+
+    const result = await query(
+      'DELETE FROM app_catalog WHERE app_name = $1 RETURNING app_name',
+      [appName]
+    );
+
+    if (result.rows.length === 0) {
+      throw new ValidationError('App not found in catalog', { field: 'appName' });
+    }
+
+    res.json({ deleted: true, app_name: appName });
+  } catch (err) { next(err); }
+});
+
 export default router;
