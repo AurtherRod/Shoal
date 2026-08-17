@@ -4,6 +4,7 @@ import { create } from 'zustand';
 export type ChatMode = 'chat' | 'agent';
 export type OutputFormat = 'Auto' | 'PDF' | 'Doc' | 'Markdown' | 'Deck' | 'Sheet' | 'Website';
 export type SettingsTab = 'general' | 'billing' | 'ai-usage';
+export type AdminTab = 'users' | 'catalog' | 'logs';
 
 // --- LocalStorage keys ---
 const SIDEBAR_STORAGE_KEY = 'shoalai-sidebar-open';
@@ -16,12 +17,16 @@ export interface UIState {
   outputFormat: OutputFormat;
   activeSettingsTab: SettingsTab;
   whatsNewDismissedBuild: string | null;
+  adminMode: boolean;
+  activeAdminTab: AdminTab;
   toggleSidebar: () => void;
   closeSidebar: () => void;
   setChatMode: (mode: ChatMode) => void;
   setOutputFormat: (format: OutputFormat) => void;
   setActiveSettingsTab: (tab: SettingsTab) => void;
   dismissWhatsNew: (buildNumber: string) => void;
+  setAdminMode: (on: boolean) => void;
+  setActiveAdminTab: (tab: AdminTab) => void;
 }
 
 // --- Persistence helpers ---
@@ -69,6 +74,8 @@ export const useUIStore = create<UIState>((set, get) => ({
   outputFormat: 'Auto',
   activeSettingsTab: 'general',
   whatsNewDismissedBuild: loadWhatsNewDismissed(),
+  adminMode: false,
+  activeAdminTab: 'users',
 
   toggleSidebar: () => {
     const next = !get().sidebarOpen;
@@ -96,5 +103,13 @@ export const useUIStore = create<UIState>((set, get) => ({
   dismissWhatsNew: (buildNumber) => {
     persistWhatsNewDismissed(buildNumber);
     set({ whatsNewDismissedBuild: buildNumber });
+  },
+
+  setAdminMode: (on) => {
+    set({ adminMode: on });
+  },
+
+  setActiveAdminTab: (tab) => {
+    set({ activeAdminTab: tab });
   },
 }));

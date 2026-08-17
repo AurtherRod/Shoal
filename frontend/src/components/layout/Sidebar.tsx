@@ -12,10 +12,16 @@ import {
   Boxes,
   LayoutGrid,
   BarChart3,
+  Users,
+  BookOpen,
+  FileText,
+  Shield,
 } from "lucide-react";
 import { ROUTES } from "@/lib/constants";
 import { Badge } from "@/components/ui/Badge";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { useUIStore } from "@/stores/uiStore";
+import { useAuthStore } from "@/stores/authStore";
 
 interface SidebarProps {
   isOpen: boolean;
@@ -43,6 +49,10 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { apps } = useWorkspaceStore();
+  const adminMode = useUIStore((s) => s.adminMode);
+  const setAdminMode = useUIStore((s) => s.setAdminMode);
+  const user = useAuthStore((s) => s.user);
+  const isAdmin = user?.role === "admin";
 
   const installedCount = apps.length;
   const liteCount = apps.filter(
@@ -57,15 +67,23 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     onClose();
   }, [pathname, onClose]);
 
-  const sections: SidebarSection[] = [
+  // When admin mode is toggled on, navigate to /admin
+  const handleAdminToggle = () => {
+    if (!adminMode) {
+      setAdminMode(true);
+      navigate(ROUTES.ADMIN);
+    } else {
+      setAdminMode(false);
+      navigate(ROUTES.NEW);
+    }
+  };
+
+  // --- Regular user sections ---
+  const userSections: SidebarSection[] = [
     {
       title: "PRODUCT",
       items: [
-        {
-          label: "Chat",
-          path: ROUTES.NEW,
-          icon: <MessageSquare size={20} />,
-        },
+        { label: "Chat", path: ROUTES.NEW, icon: <MessageSquare size={20} /> },
         {
           label: "Installed apps",
           path: ROUTES.INSTALLED,
@@ -118,7 +136,6 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     },
   ];
 
-  // Open-source apps sub-section items
   const openSourceItems: SidebarNavItem[] = [
     {
       label: "Lite apps",
@@ -134,6 +151,33 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         mediumCount > 0 ? { type: "count", value: mediumCount } : undefined,
     },
   ];
+
+  // --- Admin sections ---
+  const adminSections: SidebarSection[] = [
+    {
+      title: "ADMIN",
+      items: [
+        { label: "Users", path: ROUTES.ADMIN, icon: <Users size={20} /> },
+        {
+          label: "App Catalog",
+          path: ROUTES.ADMIN_CATALOG,
+          icon: <BookOpen size={20} />,
+        },
+        {
+          label: "Logs & Audit",
+          path: ROUTES.ADMIN_AUDIT,
+          icon: <FileText size={20} />,
+        },
+        {
+          label: "Resources",
+          path: ROUTES.ADMIN_RESOURCES,
+          icon: <BarChart3 size={20} />,
+        },
+      ],
+    },
+  ];
+
+  const sections = adminMode ? adminSections : userSections;
 
   return (
     <>
@@ -161,64 +205,88 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           <span className="text-gray-900 font-semibold text-lg tracking-tight">
             SHOALAI
           </span>
+          {adminMode && (
+            <span className="text-[10px] uppercase tracking-wider bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded font-medium">
+              Admin
+            </span>
+          )}
         </div>
 
-        {/* New chat button */}
-        <div className="px-4 pb-4">
-          <button
-            onClick={() => navigate(ROUTES.NEW)}
-            className="flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-[#7c3aed] hover:bg-[#6d28d9] text-white text-sm font-medium transition-colors"
-          >
-            <Plus size={18} />
-            <span>New chat</span>
-          </button>
-        </div>
+        {/* New chat button (only in user mode) */}
+        {!adminMode && (
+          <div className="px-4 pb-4">
+            <button
+              onClick={() => navigate(ROUTES.NEW)}
+              className="flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-[#7c3aed] hover:bg-[#6d28d9] text-white text-sm font-medium transition-colors"
+            >
+              <Plus size={18} />
+              <span>New chat</span>
+            </button>
+          </div>
+        )}
 
         {/* Navigation sections */}
         <nav className="flex-1 overflow-y-auto px-3 pb-4">
           {sections.map((section) => (
             <div key={section.title} className="mb-4">
-              {/* Section header */}
               <p className="px-3 mb-1.5 text-[11px] font-medium uppercase tracking-wider text-gray-400">
                 {section.title}
               </p>
 
-              {/* Section items */}
               {section.items.map((item) => (
                 <NavItem key={item.label} item={item} />
               ))}
 
-              {/* APPS section special handling for sub-header + open-source items */}
-              {section.title === "APPS" && (
+              {/* APPS section: sub-header + open-source items */}
+              {!adminMode && section.title === "APPS" && (
                 <>
-                  {/* Sub-header */}
                   <p className="px-3 mt-3 mb-1.5 text-[11px] font-medium uppercase tracking-wider text-gray-400">
                     {section.subHeader}
                   </p>
                   {openSourceItems.map((item) => (
                     <NavItem key={item.label + "-oss"} item={item} />
                   ))}
+                  <div className="mt-2">
+                    <NavItem
+                      item={{
+                        label: "AI Studio",
+                        path: ROUTES.AI_STUDIO,
+                        icon: <Sparkles size={20} />,
+                      }}
+                    />
+                  </div>
                 </>
-              )}
-
-              {/* AI Studio link after APPS section */}
-              {section.title === "APPS" && (
-                <div className="mt-2">
-                  <NavItem
-                    item={{
-                      label: "AI Studio",
-                      path: ROUTES.AI_STUDIO,
-                      icon: <Sparkles size={20} />,
-                    }}
-                  />
-                </div>
               )}
             </div>
           ))}
         </nav>
 
-        {/* Settings + Admin at bottom */}
-        <div className="px-3 py-3 border-t border-gray-200 space-y-1">
+        {/* Bottom section */}
+        <div className="px-3 py-3 border-t border-gray-200 space-y-2">
+          {/* Admin Mode Toggle */}
+          {isAdmin && (
+            <div className="flex items-center justify-between px-3 py-2">
+              <div className="flex items-center gap-2">
+                <Shield size={16} className="text-gray-400" />
+                <span className="text-sm text-gray-600">Admin Mode</span>
+              </div>
+              <button
+                onClick={handleAdminToggle}
+                className={`relative w-10 h-5 rounded-full transition-colors ${
+                  adminMode ? "bg-accent" : "bg-gray-300"
+                }`}
+                aria-label="Toggle admin mode"
+              >
+                <span
+                  className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                    adminMode ? "translate-x-5" : "translate-x-0"
+                  }`}
+                />
+              </button>
+            </div>
+          )}
+
+          {/* Settings */}
           <NavLink
             to={ROUTES.SETTINGS}
             className={({ isActive }) =>
@@ -231,19 +299,6 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           >
             <Settings size={20} />
             <span>Settings</span>
-          </NavLink>
-          <NavLink
-            to={ROUTES.ADMIN}
-            className={({ isActive }) =>
-              `flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
-                isActive
-                  ? "bg-gray-100 text-gray-900 font-medium"
-                  : "text-gray-600 hover:bg-gray-50"
-              }`
-            }
-          >
-            <Settings size={20} />
-            <span>Admin</span>
           </NavLink>
         </div>
       </aside>
