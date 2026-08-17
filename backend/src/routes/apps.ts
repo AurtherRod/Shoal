@@ -3,6 +3,7 @@ import { deployApp } from '../services/deploymentService';
 import { SSHDeployService } from '../services/sshDeployService';
 import { stopApp, restartApp, getStatus } from '../services/lifecycleService';
 import { uninstallApp } from '../services/uninstallService';
+import { logActivity } from '../services/activityLogger';
 import { getWorkspaceById } from '../services/workspaceService';
 import { ValidationError, NotFoundError } from '../utils/errors';
 import { getServiceLogs } from '../services/orchestratorService';
@@ -53,6 +54,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
       const serverRecord = serverResult.rows[0];
       const sshDeployService = new SSHDeployService();
       const result = await sshDeployService.deploy(wsId, app_name, serverRecord);
+      logActivity({ userId, workspaceId: wsId, eventType: 'deploy', action: `Deployed ${app_name}`, metadata: { app_name, subdomain_url: result.accessLink } });
       return res.status(201).json({
         id: result.appInstanceId,
         workspace_id: wsId,

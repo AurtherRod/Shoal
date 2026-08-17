@@ -170,16 +170,15 @@ router.delete('/users/:userId', async (req: Request, res: Response, next: NextFu
 
 /**
  * GET /api/admin/audit
- * List audit events with filtering and pagination
+ * List activity log events with filtering and pagination.
+ * Reads from the activity_log table (logins, deploys, uninstalls, etc.)
  */
 router.get('/audit', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const page = parseInt(req.query.page as string) || 1;
-    const limit = Math.min(parseInt(req.query.limit as string) || 25, 100);
+    const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
     const offset = (page - 1) * limit;
     const eventType = req.query.event_type as string;
-    const startDate = req.query.start_date as string;
-    const endDate = req.query.end_date as string;
     const search = req.query.search as string;
 
     const conditions: string[] = [];
@@ -190,43 +189,32 @@ router.get('/audit', async (req: Request, res: Response, next: NextFunction) => 
       conditions.push(`a.event_type = $${paramIdx++}`);
       params.push(eventType);
     }
-    if (startDate) {
-      conditions.push(`a.created_at >= $${paramIdx++}`);
-      params.push(startDate);
-    }
-    if (endDate) {
-      conditions.push(`a.created_at <= $${paramIdx++}::date + INTERVAL '1 day'`);
-      params.push(endDate);
-    }
     if (search) {
-      conditions.push(`(u.email ILIKE $${paramIdx} OR w.slug ILIKE $${paramIdx})`);
+      conditions.push(`(u.email ILIKE $${paramIdx} OR a.action ILIKE $${paramIdx})`);
       params.push(`%${search}%`);
       paramIdx++;
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    // Check if audit_events table exists, otherwise use agent_audit_log
     let events;
     let total;
 
     try {
       const countResult = await query(
         `SELECT COUNT(*) as total
-         FROM agent_audit_log a
-         JOIN users u ON u.id = a.user_id
-         LEFT JOIN workspaces w ON w.id = a.workspace_id
+         FROM activity_log a
+         LEFT JOIN users u ON u.id = a.user_id
          ${whereClause}`,
         params
       );
       total = parseInt(countResult.rows[0].total);
 
       const eventsResult = await query(
-        `SELECT a.id, 'agent_prompt' as event_type, u.email as user_email,
-                w.slug as workspace_slug, a.created_at as timestamp,
-                json_build_object('prompt', LEFT(a.prompt, 100), 'tokens', a.tokens_used) as details
-         FROM agent_audit_log a
-         JOIN users u ON u.id = a.user_id
+        `SELECT a.id, a.event_type, a.action, a.metadata, a.created_at as timestamp,
+                u.email as user_email, w.slug as workspace_slug
+         FROM activity_log a
+         LEFT JOIN users u ON u.id = a.user_id
          LEFT JOIN workspaces w ON w.id = a.workspace_id
          ${whereClause}
          ORDER BY a.created_at DESC
